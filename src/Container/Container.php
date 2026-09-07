@@ -134,6 +134,7 @@ use Infection\Process\SymfonyProcessShellCommandRunner;
 use Infection\Report\ComposableReporter;
 use Infection\Report\DebugEventsDataProducer;
 use Infection\Report\Framework\Writer\FileWriter;
+use Infection\Report\MutatorPerformance\MutatorPerformanceReporterFactory;
 use Infection\Reporter\AdvisoryReporter;
 use Infection\Reporter\FederatedReporter;
 use Infection\Reporter\FileLocationReporter;
@@ -497,6 +498,10 @@ final class Container extends DIContainer
                     $config->processTimeout,
                 );
             },
+            MutatorPerformanceReporterFactory::class => static fn (self $container): MutatorPerformanceReporterFactory => new MutatorPerformanceReporterFactory(
+                $container->getResultsCollector(),
+                $container->getFileSystem(),
+            ),
             Reporter::class => static function (self $container): Reporter {
                 $output = $container->getOutput();
                 $config = $container->getConfiguration();
@@ -540,6 +545,9 @@ final class Container extends DIContainer
                                     $debugEventsFilePath,
                                 ),
                             ),
+                        $container->getMutatorPerformanceReporterFactory()->create(
+                            $container->getConfiguration()->logs,
+                        ),
                     ]),
                 );
 
@@ -918,6 +926,11 @@ final class Container extends DIContainer
     public function getFileReporterFactory(): FileReporterFactory
     {
         return $this->get(FileReporterFactory::class);
+    }
+
+    public function getMutatorPerformanceReporterFactory(): MutatorPerformanceReporterFactory
+    {
+        return $this->get(MutatorPerformanceReporterFactory::class);
     }
 
     public function getStrykerLoggerFactory(): StrykerReporterFactory

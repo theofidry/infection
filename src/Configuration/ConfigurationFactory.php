@@ -525,7 +525,7 @@ final readonly class ConfigurationFactory
             $logs->setJsonLogFilePath($jsonLogFilePath);
         }
 
-        return new Logs(
+        $logConfig = new Logs(
             self::pathToAbsolute($logs->getTextLogFilePath(), $configDir),
             self::pathToAbsolute($logs->getHtmlLogFilePath(), $configDir),
             self::pathToAbsolute($logs->getSummaryLogFilePath(), $configDir),
@@ -541,6 +541,12 @@ final readonly class ConfigurationFactory
                 $configDir,
             ),
         );
+
+        $logConfig->setMutatorPerformanceFilePath(
+            self::pathToAbsolute($logs->getMutatorPerformanceFilePath(), $configDir),
+        );
+
+        return $logConfig;
     }
 
     private function detectCiGithubActions(): bool

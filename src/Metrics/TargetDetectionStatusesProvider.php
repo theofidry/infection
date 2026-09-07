@@ -94,8 +94,8 @@ class TargetDetectionStatusesProvider
         $strykerConfig = $this->logConfig->getStrykerConfig();
         $isStrykerFullReportEnabled = $strykerConfig !== null && $strykerConfig->isForFullReport();
 
-        // Stryker HTML report needs all mutation results.
-        if ($isStrykerFullReportEnabled) {
+        // Both reports need all mutation results even when file logging is disabled.
+        if ($isStrykerFullReportEnabled || $this->logConfig->getMutatorPerformanceFilePath() !== null) {
             yield from DetectionStatus::getIndexedCases();
 
             return;
