@@ -35,6 +35,7 @@ declare(strict_types=1);
 
 namespace Infection\Tests\Process;
 
+use DuoClock\TimeSpy;
 use Infection\Mutant\DetectionStatus;
 use Infection\Process\MutantProcess;
 use Infection\TestFramework\Contracts\Mutant\MutantProcessDetectionStatusResolver;
@@ -75,17 +76,16 @@ final class MutantProcessTest extends TestCase
 
     public function test_it_reports_the_time_between_start_and_completion(): void
     {
-        $startedAt = 10.0;
         $process = $this->createStub(Process::class);
-        $process->method('getStartTime')->willReturn($startedAt);
+        $process->method('getStartTime')->willReturn(10.0);
         $mutantProcess = MutantProcessBuilder::withMinimalTestData()
             ->withProcess($process)
+            ->withClock(new TimeSpy(100.0))
             ->build()
         ;
         $mutantProcess->markAsFinished();
-        $expected = $mutantProcess->getFinishedAt() - $startedAt;
 
-        $this->assertSame($expected, $mutantProcess->getRuntime());
+        $this->assertSame(90.0, $mutantProcess->getRuntime());
     }
 
     public function test_it_reports_zero_runtime_for_a_completed_dry_run_process(): void
@@ -118,6 +118,7 @@ final class MutantProcessTest extends TestCase
         $mutantProcess = MutantProcessBuilder::withMinimalTestData()
             ->withProcess($process)
             ->withDetectionStatusResolver($resolver)
+            ->withClock(new TimeSpy(0.25))
             ->build()
         ;
         $mutantProcess->markAsTimedOut();
@@ -163,5 +164,22 @@ final class MutantProcessTest extends TestCase
         $this->expectExceptionMessage('Cannot resolve the detection status before the mutant process has finished.');
 
         $mutantProcess->getResult();
+    }
+
+    public function test_it_records_when_completion_is_observed(): void
+    {
+        $clock = new TimeSpy(100.0);
+        $mutantProcess = MutantProcessBuilder::withMinimalTestData()
+            ->withClock($clock)
+            ->build()
+        ;
+
+        $this->assertSame(0.0, $mutantProcess->getFinishedAt());
+
+        $clock->usleep(250_000);
+        $mutantProcess->markAsFinished();
+        $clock->sleep(2);
+
+        $this->assertSame(100.25, $mutantProcess->getFinishedAt());
     }
 }

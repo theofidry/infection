@@ -35,6 +35,7 @@ declare(strict_types=1);
 
 namespace Infection\Tests\Process;
 
+use DuoClock\DuoClock;
 use Infection\Mutant\DetectionStatus;
 use Infection\Mutant\Mutant;
 use Infection\Process\MutantProcess;
@@ -51,6 +52,7 @@ final class MutantProcessBuilder
         private string $testFrameworkName,
         private MutantProcessDetectionStatusResolver $detectionStatusResolver,
         private bool $includeErrorOutput,
+        private ?DuoClock $clock = null,
     ) {
     }
 
@@ -116,6 +118,14 @@ final class MutantProcessBuilder
         return $clone;
     }
 
+    public function withClock(DuoClock $clock): self
+    {
+        $clone = clone $this;
+        $clone->clock = $clock;
+
+        return $clone;
+    }
+
     public function build(): MutantProcess
     {
         return new MutantProcess(
@@ -124,6 +134,7 @@ final class MutantProcessBuilder
             testFrameworkName: $this->testFrameworkName,
             detectionStatusResolver: $this->detectionStatusResolver,
             includeErrorOutput: $this->includeErrorOutput,
+            clock: $this->clock ?? new DuoClock(),
         );
     }
 }
