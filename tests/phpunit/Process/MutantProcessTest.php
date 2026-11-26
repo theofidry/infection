@@ -40,6 +40,7 @@ use Infection\Tests\Mutant\FixedMutantExecutionResultFactory;
 use Infection\Tests\Mutant\MutantBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 #[CoversClass(MutantProcess::class)]
 final class MutantProcessTest extends TestCase
@@ -66,5 +67,33 @@ final class MutantProcessTest extends TestCase
         $mutantProcess->markAsTimedOut();
 
         $this->assertTrue($mutantProcess->isTimedOut());
+    }
+
+    public function test_it_reports_the_time_between_start_and_completion(): void
+    {
+        $startedAt = 10.0;
+        $process = $this->createStub(Process::class);
+        $process->method('getStartTime')->willReturn($startedAt);
+        $mutantProcess = MutantProcessBuilder::withMinimalTestData()
+            ->withProcess($process)
+            ->build()
+        ;
+        $mutantProcess->markAsFinished();
+        $expected = $mutantProcess->getFinishedAt() - $startedAt;
+
+        $this->assertSame($expected, $mutantProcess->getRuntime());
+    }
+
+    public function test_it_reports_zero_runtime_for_a_completed_dry_run_process(): void
+    {
+        $process = DryRunProcessBuilder::withMinimalTestData()->build();
+        $mutantProcess = MutantProcessBuilder::withMinimalTestData()
+            ->withProcess($process)
+            ->build()
+        ;
+        $process->start();
+        $mutantProcess->markAsFinished();
+
+        $this->assertSame(0.0, $mutantProcess->getRuntime());
     }
 }
