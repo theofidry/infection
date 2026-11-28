@@ -53,8 +53,11 @@ final readonly class TestSuiteMutantDetectionStatusResolver implements MutantPro
     }
 
     #[Override]
-    public function resolve(string $stdout, ?int $exitCode, bool $timedOut): DetectionStatus
-    {
+    public function resolve(
+        string $stdout,
+        ?int $exitCode,
+        bool $timedOut,
+    ): DetectionStatus {
         if (!$this->mutant->isCoveredByTest()) {
             return DetectionStatus::NOT_COVERED;
         }

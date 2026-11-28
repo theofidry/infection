@@ -86,7 +86,11 @@ class MutantProcessContainerFactory
                 $process,
                 $mutant,
                 $testFrameworkAdapter->getName(),
-                new TestSuiteMutantDetectionStatusResolver($detectionStatusResolver, $mutant, $timeout),
+                new TestSuiteMutantDetectionStatusResolver(
+                    $detectionStatusResolver,
+                    $mutant,
+                    $timeout,
+                ),
                 includeErrorOutput: false,
             ),
         );
