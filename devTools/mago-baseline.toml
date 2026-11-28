@@ -4257,18 +4257,6 @@ count = 1
 [[issues]]
 file = "tests/phpunit/Mutant/MutantExecutionResultBuilder.php"
 code = "possibly-invalid-argument"
-message = '''Possible argument type mismatch for argument #12 of `Infection\Tests\Mutant\MutantExecutionResultBuilder::__construct`: expected `Later\Interfaces\Deferred<string>`, but possibly received `Later\Interfaces\Deferred<string('<?php\n\nnamespace Acme;\n\nclass Foo\n{\n    public function bar(): void\n    {\n        // Mutated: removed for loop\n    }\n}\n')>`.'''
-count = 1
-
-[[issues]]
-file = "tests/phpunit/Mutant/MutantExecutionResultBuilder.php"
-code = "possibly-invalid-argument"
-message = '''Possible argument type mismatch for argument #4 of `Infection\Tests\Mutant\MutantExecutionResultBuilder::__construct`: expected `Later\Interfaces\Deferred<string>`, but possibly received `Later\Interfaces\Deferred<string('--- Original\n+++ Mutated\n@@ @@\n-        for ($i = 0; $i < 10; $i++) {\n-            echo $i;\n-        }\n+        // Mutated: removed for loop')>`.'''
-count = 1
-
-[[issues]]
-file = "tests/phpunit/Mutant/MutantExecutionResultBuilder.php"
-code = "possibly-invalid-argument"
 message = '''Possible argument type mismatch for argument #4 of `Infection\Tests\Mutant\MutantExecutionResultBuilder::__construct`: expected `Later\Interfaces\Deferred<string>`, but possibly received `Later\Interfaces\Deferred<string('--- Original\n+++ Mutated\n@@ @@\n-$a = 1;\n+$a = 2;')>`.'''
 count = 1
 
