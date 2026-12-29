@@ -1,5 +1,5 @@
 // Ported from WorkbookBuilder::CLASSIFICATIONS (devTools/mutator-performance-workbook/src/WorkbookBuilder.php)
-// and doc/mutator-performance.md's Actionability Rate section, which is the source of truth for these values.
+// and doc/mutator-evaluation-methodology.md's Actionability Rate section, which is the source of truth for these values.
 
 export type ClassificationKind = "actionable" | "non-actionable" | "unresolved";
 
@@ -9,7 +9,7 @@ export interface ClassificationOption {
   description: string;
 }
 
-// Descriptions are verbatim from doc/mutator-performance.md's Actionability Rate section — keep
+// Descriptions are verbatim from doc/mutator-evaluation-methodology.md's Actionability Rate section — keep
 // them in sync with that doc rather than paraphrasing here.
 export const CLASSIFICATIONS: readonly ClassificationOption[] = [
   { value: "actionable — tests", kind: "actionable", description: "Add or strengthen a test." },
@@ -38,7 +38,7 @@ export function classificationKind(value: string): ClassificationKind | null {
 
 /**
  * The non-actionable options, in declaration order. Reported as a breakdown of their own
- * (doc/mutator-performance.md, Actionability Rate: the report "includes the non-actionable
+ * (doc/mutator-evaluation-methodology.md, Actionability Rate: the report "includes the non-actionable
  * subcategories, which indicate whether the applicability guards, duplicate suppression, or
  * transformation may require reconsideration"), so metrics and charts derive them from here rather
  * than naming the three values a second time.

@@ -34,7 +34,7 @@ tab, so it's visible there rather than tucked away in Metrics.
 2. Read the diff and the recorded observations (status, selected tests, process output per run, collapsed by default),
    then record a classification, rationale, proposed improvement, and uncertainty. Classification is a radio list — term
    plus its definition inline, restricted to the values from
-   [Evaluating Mutator Performance](../../doc/mutator-performance.md#actionability-rate) — so a review can't drift from
+   [Mutator Evaluation Methodology](../../doc/mutator-evaluation-methodology.md#actionability-rate) — so a review can't drift from
    the validated categories the way a free-typed spreadsheet cell can.
 3. Every change is saved to `var/mutator-performance-reviews.json` as soon as you make it (selecting a classification
    saves immediately; text fields save shortly after you stop typing). A toast in the corner shows "Saving…" while the

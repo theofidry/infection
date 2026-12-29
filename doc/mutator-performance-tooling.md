@@ -1,7 +1,7 @@
 # Mutator Performance Evaluation Tooling
 
-This document is a roadmap for building the reporting and review tools needed to apply the methodology described in
-[Evaluating Mutator Performance](mutator-performance.md).
+This document describes the reporting and review tools available for applying the
+[Mutator Evaluation Methodology](mutator-evaluation-methodology.md) and the [work still needed](#roadmap).
 
 The workflow can be developed against a small subset of Infection before it is used for a corpus evaluation. Such a
 run validates the tools and their interoperability; its results are not sufficient evidence for a decision about a
@@ -185,7 +185,7 @@ used on a real corpus:
   (`filterByMutator()`), so a per-mutator figure is by construction the same formula over a smaller population. This
   is the same reason the tool was rebuilt out of the workbook in the first place: a second implementation of a
   statistic drifts out of sync silently.
-- **The non-actionable subcategories share Actionability's denominator.** `doc/mutator-performance.md` reports the
+- **The non-actionable subcategories share Actionability's denominator.** `doc/mutator-evaluation-methodology.md` reports the
   subcategories — equivalent, redundant, irrelevant or arid — alongside the actionability rate, because each points
   somewhere different: at the mutator's guards, at its overlap with another mutator, or at the transformation itself.
   Each is charted as a share of *classified* mutations rather than of non-actionable ones, so the four review rates

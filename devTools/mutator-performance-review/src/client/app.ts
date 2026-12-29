@@ -533,7 +533,7 @@ function subcategoryLabel(classification: string): string {
 
 /**
  * One line per card explaining what a reviewer is looking at — the denominator and what a high/low
- * value means — condensed from doc/mutator-performance.md's "Metrics" section, which remains the
+ * value means — condensed from doc/mutator-evaluation-methodology.md's "Metrics" section, which remains the
  * source of truth if these drift. "Mutations" itself isn't repeated here: the total is already the
  * "Mutations" chip in the Overview section above, so this grid starts from what's evaluated.
  *

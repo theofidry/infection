@@ -1,34 +1,68 @@
-# Evaluating Mutator Performance
+# Mutator Evaluation Methodology
 
-This guide describes how to evaluate an Infection [mutator][Nomenclature]. It is intended for contributors who are
-deciding whether to add, change, retain, or remove a mutator.
+This methodology defines how to evaluate an Infection [mutator][Nomenclature] when deciding whether to add,
+change, retain, or remove it.
 
 The evaluation has three independent dimensions:
 
-1. **Validity:** does the mutator generate syntactically valid transformations on real projects?
-2. **Actionability:** how often does the transformation identify a specific, justified improvement?
-3. **Cost:** how much machine time and memory does the mutator consume?
+1. **Validity:** does the mutator generate syntactically valid transformations?
+2. **Actionability:** does the mutation reveal a justified improvement to the tests or subject?
+3. **Cost:** how expensive is the mutation to evaluate?
 
 These dimensions are reported separately because a single score would obscure trade-offs: an inexpensive mutator
 can generate mostly non-actionable mutations, while a highly actionable mutator can still be too expensive to enable
 routinely.
 
+Some [metrics](#metrics) require observations that Infection cannot yet collect. The
+[tooling guide](mutator-performance-tooling.md) describes the available data and the work needed to collect
+the remaining observations.
+
 ## Scope
 
-The unit under evaluation is the mutator, not the subject's test suite or development team. The evaluation ends once
-a mutation has been classified as actionable or non-actionable. It does not consider whether the affected developer
-regards an actionable improvement as [productive][Nomenclature], has the capacity to implement it, or chooses to do
-so.
+We evaluate how a mutator performs in Infection on a fixed set of PHP projects. Infection's eligibility rules
+determine where the mutator can apply, and its suppression rules affect which mutants reach evaluation.
 
-The results are conditional on the selected subjects, revisions, tests, PHP versions, and execution environment.
-They support a decision about the mutator for a declared population, but do not establish a universal property of
-the transformation.
+Each project at a fixed revision is a [subject](nomenclature.md#subject) of the study. We run Infection several
+times on each subject to see how much outcomes and timings vary under the same conditions. Using one version
+of PHP and one version of Infection throughout the study keeps the number of runs manageable.
+
+The results depend on the selected projects, their tests and the execution environment. A different project
+revision or version of PHP or Infection may yield different results. Conclusions about the transformation in
+other mutation testing tools or programming languages are outside the scope of the study.
+
+The evaluation does not assess the quality of the subject's test suite or the effectiveness of its development
+team. It also excludes whether the affected developer considers an actionable improvement
+[productive][Nomenclature], has the capacity to implement it, or chooses to do so. This decision is based on
+the difficulty of establishing a reliable process for this with our current means.
 
 There is no universal acceptance threshold. The threshold or decision rule is established before collecting
 results. If Infection adopts stable project-wide thresholds, that policy is a candidate for an
 [Architecture Decision Record](../adr/README.md).
 
+## Glossary
+
+The following terms describe how a study collects and analyses data. The [mutation testing glossary][Nomenclature]
+defines terms such as _mutator_, _mutation_ and _subject_.
+
+Suppose we want to know whether a change to a mutator improves syntactic validity across PHP projects.
+For each project, we run Infection several times with each implementation on the same revision. We randomise
+the run order, check each distinct mutation for syntax errors and compare the two validity rates for each project.
+
+| Term | Meaning | In this study |
+|---|---|---|
+| **Unit of observation** | The entity about which we record a measurement. | A mutation. We record whether its materialised code has a syntax error. |
+| **Experimental unit** | The smallest unit to which we can independently assign a condition in an experiment. | An Infection run. We choose the implementation for the whole run. |
+| **Unit of analysis** | The entity that contributes one value or comparison to the analysis. | A project. Each contributes one difference between the two validity rates. |
+
+These units depend on the question being studied. If we measure the total duration of each run, the run
+itself is the unit of observation.
+
 ## Evaluation Process
+
+An evaluation starts with the decision contributors need to make about a mutator. They review the implementation
+and run a small pilot before studying the mutations it generates across a collection of PHP projects.
+The [experimental design](#experimental-design) determines which projects and mutations to study and how to
+compare results. The [metrics](#metrics) define how to calculate and interpret the results for each dimension.
 
 ### 1. Evaluation Claim
 
@@ -37,7 +71,7 @@ The evaluation claim describes:
 - the transformation and the testing weakness or defect it is intended to expose;
 - the contexts in which it does and does not apply;
 - positive, negative, and boundary examples;
-- the population of PHP projects covered by the conclusion;
+- the PHP projects selected for the study and why they are relevant to the decision;
 - the decision being considered and the evidence required to make it.
 
 For a change to an existing mutator, the claim includes the expected effect. For example, a new guard may be
@@ -65,17 +99,18 @@ runtime, and informs the sample size for the main study.
 
 Pilot observations are excluded from the main result if the mutator or protocol changed in response to them.
 
-### 4. Representative Corpus Evaluation
+### 4. Corpus Evaluation
 
-The candidate runs against pinned revisions of subjects representative of the declared population. Validity,
-execution status, and cost data are collected for every generated mutation. Either every generated mutation or a
-random sample is classified for actionability.
+The selected PHP projects form the study corpus. Each run records the available validity, execution status and
+cost data for every generated mutation. The actionability review covers either every distinct mutation or a
+random sample. A mutation observed in five runs counts once in the review population.
 
 The actionability sample is selected independently of coverage and execution status. Selecting only escaped or
 uncovered mutations would measure the feedback produced by those particular test suites rather than the quality of the
 mutator's transformations.
 
-When two implementations are compared, both are run on the same revisions and environment. The comparison reports
+When comparing two implementations of a mutator, we change only the mutator and run both implementations on
+the same subjects in the same environment. The comparison reports
 mutations added, removed, and shared, together with paired project-level results. Otherwise, aggregate totals can
 hide a regression in one project behind a larger project.
 
@@ -89,7 +124,7 @@ presenting the decision and its rationale.
 
 The following populations are used consistently:
 
-- **generated mutation:** a `Mutation` produced by the candidate mutator;
+- **generated mutation:** a mutation that Infection generates with the candidate mutator under the study configuration;
 - **validity-checked mutation:** a generated mutation whose materialised code was checked for syntactic validity;
 - **evaluated mutation:** a generated mutation for which mutant evaluation was attempted;
 - **reviewed mutation:** a generated mutation submitted for actionability classification;
@@ -97,15 +132,17 @@ The following populations are used consistently:
 - **actionable mutation:** a classified mutation which identifies a specific, justified improvement to the tests or
   subject.
 
-A mutation may belong to several populations. For example, a `not covered` mutation is generated but not evaluated
-because Infection does not start a mutant process for it. Each metric identifies its denominator, avoiding the
-ambiguous term _all mutations_.
+The point at which Infection excludes a mutation matters. For example, an `@infection-ignore` annotation can
+prevent Infection from generating a mutation. When a source-code ignore pattern matches a mutant's diff,
+Infection has already generated the mutation. It counts as generated even though Infection skips its evaluation.
 
-Each observation is identified by its mutation ID, while the subject and revision are recorded separately. An ID
-identifies a particular generated mutation, not the same semantic change across revisions. The record contains at
-least:
+The populations overlap. An uncovered mutation can still be checked for validity and reviewed for actionability.
+Each metric identifies the population it uses as its denominator.
 
-- Infection version, mutator name, mutation ID, subject, and revision;
+Each run has a distinct run ID. Within a run, the mutation ID identifies the generated mutation. Together
+these IDs distinguish repeated observations of the same mutation. The record contains at least:
+
+- run ID, PHP version, Infection version and configuration, mutator name, mutation ID, subject, and revision;
 - source location and mutation diff;
 - validity result and native `DetectionStatus`;
 - actionability classification and rationale, when reviewed;
@@ -404,35 +441,37 @@ testing information [\[4\]](#ref-4), [\[8\]](#ref-8).
 
 ## Experimental Design
 
-A representative corpus extends beyond Infection itself and includes, as appropriate:
+Projects are selected for the code they contain. For example, to evaluate a mutator that changes `>=` to `>`,
+we might select projects that use `>=` for input validation and loop conditions. Projects of different sizes or
+with different mixes of unit and integration tests can also help reveal differences in evaluation cost.
 
-- small, medium, and large PHP projects;
-- different supported PHP and PHPUnit versions;
-- unit-heavy and integration-heavy test suites;
-- frameworks and libraries;
-- multiple revisions of a project.
+Before the main study, we record the experimental conditions and sampling decisions.
 
-Before data collection, the study protocol establishes:
-
-- pinned versions of PHP, dependencies, and extensions;
+- one revision of each project, including its tests, with fixed dependencies and extensions;
+- the PHP and Infection versions used throughout the study;
 - fixed CPU allocation, worker count, timeout policy, and Infection configuration;
 - the sampling frame, randomisation procedure, classifications, rerun count, and exclusions;
 - the actionability sample size required to achieve the desired precision;
 - the weighting applied to projects;
-- separate cold-cache and warm-cache measurements.
+- how to prepare the cache consistently before each run.
 
 Mutations within the same file, revision, and project share source code and tests, so they are not independent.
-Per-project results are published, and cross-project estimates account for clustering. The report states the unit of
-analysis and includes confidence intervals rather than only point estimates.
+Per-project results are published, and cross-project estimates account for clustering. The report states the
+[unit of analysis](#glossary) and includes confidence intervals rather than only point estimates.
 
 Comparisons use a randomised or alternating run order and paired observations from the same project revisions. They
 report absolute and relative effect sizes. Statistical significance alone does not establish practical importance.
 
 ## Recommended Report
 
+For each unavailable metric, the report explains what data is missing, why it is missing, and how this limits
+the conclusions. For example, measuring a mutant's peak resident memory tells us how much memory its process
+used at peak. To determine how much the mutation changed that peak, we also need the same measurement for
+the original code.
+
 The recommended report for each mutator contains:
 
-1. the declared transformation, target population, decision rule, corpus, and environment;
+1. the declared transformation, decision rule, selected projects and revisions, environment, and number of runs;
 2. syntactic validity rate;
 3. the actionability-classification table, raw category counts, actionability rate, unresolved proportion, reviewer
    agreement, and uncertainty intervals;
@@ -446,7 +485,7 @@ The recommended report for each mutator contains:
 10. per-project results, aggregate method, protocol deviations, and the final decision with its rationale.
 
 No individual metric determines the decision. The evidence supports a mutator when its implementation is valid, its
-mutations are sufficiently actionable for the declared population, and its computational cost satisfies the decision
+mutations are sufficiently actionable on the selected projects, and its computational cost satisfies the decision
 rule recorded before the study.
 
 ## Open Questions
