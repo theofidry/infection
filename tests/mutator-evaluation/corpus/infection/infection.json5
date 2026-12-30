@@ -19,8 +19,5 @@
     },
     "mutators": {
         "global-ignoreSourceCodeByRegex": ["Assert::.*"]
-    },
-    "logs": {
-        "mutatorPerformance": "../../../../var/mutator-evaluation/infection.jsonl"
     }
 }

@@ -76,3 +76,36 @@
         display: none;
     }
 }
+
+.pilot-outcomes {
+    width: 100%;
+    margin-block-start: var(--space-6);
+    border-collapse: collapse;
+    font-size: var(--font-size-small);
+
+    & th,
+    & td {
+        padding: var(--space-4);
+        border-block-end: var(--border-default);
+        text-align: start;
+        overflow-wrap: anywhere;
+    }
+    & code {
+        display: block;
+        color: var(--text-muted);
+        font-weight: var(--weight-regular);
+    }
+    & button {
+        border: none;
+        background: transparent;
+        font: inherit;
+        color: var(--accent);
+        text-align: start;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+    }
+    & tbody tr:hover {
+        background: var(--bg-sunken);
+    }
+}

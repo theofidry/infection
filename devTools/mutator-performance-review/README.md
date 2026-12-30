@@ -16,25 +16,38 @@ make mutator-performance-review
 ```
 
 Open <http://localhost:8000>. Docker Compose starts Vite and the Hono API on
-Node.js 26. Docker is the only local prerequisite. The API uses two files under
-`var/`.
+Node.js 26. Docker is the only local prerequisite.
 
-- `var/mutator-performance.jsonl` — the report, produced by Infection's
-  `logs.mutatorPerformance` (read-only from this tool's perspective).
-  Append-only: one line per observation, because repeated runs of the same
-  mutation are legitimate distinct evidence.
-- `var/mutator-performance-reviews.json` — a single JSON object keyed by
-  mutation ID, holding the current classification for each reviewed mutation.
-  Unlike the report, there is no value in keeping a history of past
-  classifications, so this file is rewritten (atomically — via a temp file plus
-  rename, so a crash mid-write can't corrupt it) on every change rather than
-  appended to.
+## Select a report
 
-Both paths can be overridden with the `REPORT_PATH`/`REVIEWS_PATH` environment
-variables in `docker-compose.yml`, for example to point at a different corpus
-run.
+The picker lists reports in `devTools/mutator-performance-review/var/reports/`,
+most recently updated first. Choose a report to open it. Bookmark the URL to
+return to that report or use **Change report** to reopen the picker.
 
-## Using it
+- **Standalone reports** are JSONL files directly under `reports/`. To generate
+  one, set `logs.mutatorPerformance` to a JSONL path in that directory. For a report
+  named `example.jsonl`, the app saves reviews in `example-reviews.json`.
+- **Pilots** are directories directly under `reports/` containing `runs.jsonl`.
+  [`run-pilot`](../../tests/mutator-evaluation/README.md#run-the-pilot) creates
+  them there automatically. To import an earlier pilot, copy its whole directory.
+
+Refresh the picker after adding reports. The server can stay running.
+
+## Review a pilot
+
+The app reads `runs.jsonl` and loads each distinct series once.
+Reload the page to pick up additional rounds.
+
+- Choose a **Project**, **Evaluator** and **Mutator** to scope Review and Metrics.
+  The URL remembers the selected series.
+- **Compare** shows evaluator outcomes side by side for the selected project
+  and mutator. Each row represents one mutation ID. Counts group repeated
+  outcomes across rounds. Select an outcome to review it in that evaluator.
+- Each series has its own `reviews.json` next to `observations.jsonl`. A review
+  applies across rounds within that series. PHPUnit and PHPStan keep separate
+  reviews even when the mutation ID matches.
+
+## Using a single report
 
 A progress bar above the sidebar ("N / M reviewed") tracks how much of the
 review is done — that's the point of this tab, so it's visible there rather than
@@ -79,7 +92,7 @@ of the review status.
    tab, search, status filter, metrics scope, and the Compare tab's minimum all
    survive it (they live in the URL query string, restored on load). There's no
    export step — no separate "reload" button either, both would just duplicate
-   what a reload already does — `var/mutator-performance-reviews.json` is
+   what a reload already does — `mutator-performance-reviews.json` is
    already the file to read, share, or join with the raw observations; open it
    directly.
 
@@ -148,10 +161,6 @@ runs `make audit`. The audit uses `npm audit --omit=dev` to check Hono, Chart.js
 and their dependencies. Run `npm audit` separately to include development tools
 such as Vite, its Hono plugin and Stryker.
 
-Both modes resolve relative report and review paths from the repository root.
-Compose mounts `var/` for data. Mount any additional data directories you use in
-`docker-compose.yml`.
-
 ### Tool caches
 
 Compose mounts `devTools/mutator-performance-review/var/` so local commands
@@ -182,6 +191,3 @@ Stryker writes two files in the tool's `var/` directory.
 
 - `stryker-incremental.json` stores the results for the next run.
 - `stryker.html` shows the score per file, surviving mutants and covering tests.
-
-The report and review data for Infection still live in the repository's
-top-level `var/` directory.

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { afterEach, expect, test, vi } from "vitest";
-import type { ReviewRecord } from "../shared/types.ts";
+import type { ReportEntry, ReviewRecord } from "../shared/types.ts";
 import { el, renderReviewProgress } from "./dom.ts";
 
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
@@ -32,13 +32,18 @@ afterEach(async () => {
 async function load({
     query = "",
     report = sample,
+    catalog = null as ReportEntry[] | null,
+    pilot = null as Record<string, string | null> | null,
+    destinations = [] as string[],
     reviews = "{}",
     reportStatus = 200,
     reviewStatus = 200,
     saveStatus = 204,
 } = {}) {
     vi.resetModules();
-    page = new Window({ url: `http://localhost/${query}` });
+    const address = new URL(query, "http://localhost/");
+    if (!catalog) address.searchParams.set("report", "study");
+    page = new Window({ url: address.href });
     page.document.body.innerHTML = html.split("<body>")[1].split("</body>")[0];
     vi.stubGlobal("document", page.document);
     vi.stubGlobal("Event", page.Event);
@@ -50,6 +55,19 @@ async function load({
 
     const posts: ReviewRecord[] = [];
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (url === "/api/reports") return Response.json(catalog);
+        const request = new URL(url, location.href);
+        expect(request.searchParams.get("report")).toBe("study");
+        url = request.pathname;
+        if (url === "/api/pilot") return Response.json(pilot ? Object.keys(pilot) : null);
+        const series = request.searchParams.get("series");
+        if (series && pilot) {
+            if (init) destinations.push(series);
+            if (url === "/api/report")
+                return pilot[series] === null
+                    ? new Response("Missing report", { status: 404 })
+                    : new Response(pilot[series]);
+        }
         if (url === "/api/report") return new Response(report, { status: reportStatus });
         if (url !== "/api/reviews") throw new Error(`Unexpected request for ${url}`);
         if (!init) return new Response(reviews, { status: reviewStatus });
@@ -73,7 +91,7 @@ async function load({
 function change(id: string, value: string) {
     const field = el<HTMLInputElement | HTMLSelectElement>(id);
     field.value = value;
-    field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input"));
+    field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
 }
 
 function texts(selector: string) {
@@ -105,7 +123,7 @@ test("clearing the search removes the query parameter", async () => {
 
     change("search", "");
 
-    expect(location.search).toBe("");
+    expect(location.search).toBe("?report=study");
 });
 
 test("restores scoped metrics and preserves unrelated query parameters when resetting the controls", async () => {
@@ -139,13 +157,13 @@ test("restores scoped metrics and preserves unrelated query parameters when rese
 
     document.querySelector<HTMLButtonElement>('[data-tab="review"]')?.click();
 
-    expect(location.search).toBe("?other=keep");
+    expect(location.search).toBe("?other=keep&report=study");
 });
 
 test("invalid URL filters fall back to the full report and a missing search result has no detail", async () => {
     await load({ query: "?tab=unknown&mutator=Missing&status=bogus&min=-1&q=absent" });
 
-    expect(location.search).toBe("?q=absent");
+    expect(location.search).toBe("?q=absent&report=study");
     expect(el("tab-review").classList.contains("active")).toBe(true);
     expect(el("detail").textContent).toContain("Select a mutation");
 });
@@ -594,4 +612,91 @@ test("mixed outcomes expose the exclusion only on the ignored run and require a 
     change("review-reviewer", "Jane");
     await vi.advanceTimersByTimeAsync(500);
     expect(posts).toEqual([]);
+});
+
+const unit = "brick-money/phpunit/Plus";
+const stan = "brick-money/phpstan/Plus";
+const [escaped, killed, other] = sample.split("\n");
+
+test("pilot restores the selected series and limits choices to available combinations", async () => {
+    await load({
+        query: `?tab=metrics&series=${stan}`,
+        pilot: { [unit]: escaped, [stan]: [escaped, killed].join("\n"), "infection/phpunit/TrueValue": other },
+    });
+    expect(el<HTMLSelectElement>("pilot-evaluator").value).toBe("phpstan");
+    expect(texts("#stats .chip")).toEqual(["Runs: 2", "Mutations: 1"]);
+    expect(el("metrics-scope").hidden).toBe(true);
+    change("pilot-project", "infection");
+    expect(texts("#pilot-evaluator option")).toEqual(["phpunit"]);
+    expect(texts("#pilot-mutator option")).toEqual(["TrueValue"]);
+    expect(new URL(location.href).searchParams.get("series")).toBe("infection/phpunit/TrueValue");
+    expect(texts("#stats .chip")).toEqual(["Runs: 1", "Mutations: 1"]);
+});
+
+test("switching series flushes a pending edit to its original evaluator for a shared ID", async () => {
+    const destinations: string[] = [];
+    const posts = await load({ pilot: { [unit]: escaped, [stan]: killed }, destinations });
+    document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
+    change("review-rationale", "why");
+    change("pilot-evaluator", "phpstan");
+    expect(el<HTMLInputElement>("review-rationale").value).toBe("");
+    document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
+    change("pilot-evaluator", "phpunit");
+    expect(el<HTMLInputElement>("review-rationale").value).toBe("why");
+    await vi.waitFor(() => expect(destinations).toEqual([unit, unit, stan]));
+    expect(posts[1].rationale).toBe("why");
+});
+
+test("pilot compares the union of IDs and opens the selected outcome even with filters", async () => {
+    await load({
+        query: "?tab=compare&q=absent",
+        pilot: {
+            [unit]: [escaped, killed].join("\n"),
+            [stan]: [escaped.replace("mutation-1", "mutation-2"), escaped, escaped.replace("run-1", "run-2")].join(
+                "\n",
+            ),
+        },
+    });
+    expect(texts(".pilot-outcomes thead th")).toEqual(["Mutation", "phpunit", "phpstan"]);
+    expect(texts(".pilot-outcomes td")).toEqual(["escaped, killed by tests", "escaped × 2", "—", "escaped"]);
+    document.querySelector<HTMLButtonElement>(".pilot-outcomes button")?.click();
+    expect(el("tab-review").classList.contains("active")).toBe(true);
+    expect(el<HTMLInputElement>("search").value).toBe("");
+    document.querySelector<HTMLButtonElement>(".pilot-outcomes td:last-child button")?.click();
+    expect(el<HTMLSelectElement>("pilot-evaluator").value).toBe("phpstan");
+    expect(document.querySelector(".m-item[aria-current=true]")).toBe(document.querySelectorAll(".m-item")[1]);
+});
+
+test("a missing report leaves other series available", async () => {
+    await load({ pilot: { [unit]: null, [stan]: escaped } });
+    expect(el("warnings").textContent).toContain(`${unit}: Missing report`);
+    expect(visibleMutators()).toEqual(["Plus"]);
+});
+
+test("an empty pilot explains why there is nothing to review", async () => {
+    await load({ pilot: {} });
+    expect(el("empty-state-message").textContent).toContain("no completed series");
+});
+
+test("the picker links to reports and summarises the available pilot combinations", async () => {
+    await load({
+        catalog: [
+            { name: "pilot", modified: 3, series: [unit, stan], rounds: 2 },
+            { name: "a & b.jsonl", modified: 2 },
+            { name: "broken", modified: 0, error: "Invalid pilot manifest" },
+        ],
+    });
+    expect(el("report-picker").hidden).toBe(false);
+    expect(texts("#report-list a[href]")).toEqual(["pilot", "a & b.jsonl"]);
+    expect(document.querySelectorAll<HTMLAnchorElement>("#report-list a")[1].search).toBe("?report=a%20%26%20b.jsonl");
+    expect(texts("#report-list span")).toEqual([
+        "Pilot · brick-money · phpunit, phpstan · Plus · 2 rounds · 2 series",
+        "Standalone report",
+        "Invalid pilot manifest",
+    ]);
+});
+
+test("an empty picker explains where to add reports", async () => {
+    await load({ catalog: [] });
+    expect(el("empty-state-message").textContent).toContain("devTools/mutator-performance-review/var/reports/");
 });

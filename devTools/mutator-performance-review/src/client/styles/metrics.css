@@ -202,3 +202,8 @@
     color: var(--text-muted);
     line-height: var(--leading-compact);
 }
+
+.metrics-page[hidden],
+.metrics-scope[hidden] {
+    display: none;
+}

@@ -9,8 +9,19 @@
     <body>
         <header>
             <h1>Mutator Performance Review</h1>
+            <div id="current-report" hidden><span id="report-name"></span> <a href="/">Change report</a></div>
             <div class="spacer"></div>
+            <div class="pilot-controls" id="pilot-controls" hidden>
+                <label>Project <select id="pilot-project"></select></label>
+                <label>Evaluator <select id="pilot-evaluator"></select></label>
+                <label>Mutator <select id="pilot-mutator"></select></label>
+            </div>
         </header>
+
+        <section id="report-picker" hidden>
+            <h2>Select a report</h2>
+            <ul id="report-list"></ul>
+        </section>
 
         <div id="warnings" class="warnings" role="alert"></div>
 
@@ -63,7 +74,7 @@
 
             <section id="tab-metrics" aria-label="Metrics" class="tab-panel metrics-panel">
                 <div class="metrics-page">
-                    <div class="metrics-scope">
+                    <div id="metrics-scope" class="metrics-scope">
                         <label for="metrics-mutator">Scope</label>
                         <select id="metrics-mutator">
                             <option value="">All mutators</option>
@@ -101,7 +112,8 @@
                 </div>
             </section>
             <section id="tab-compare" aria-label="Compare" class="tab-panel compare-panel">
-                <div class="metrics-page">
+                <div class="metrics-page" id="pilot-compare" hidden></div>
+                <div class="metrics-page" id="report-compare">
                     <div class="metrics-scope">
                         <label for="compare-min-mutations">Minimum mutations</label>
                         <select id="compare-min-mutations">

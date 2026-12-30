@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test, vi } from "vitest";
@@ -17,7 +17,7 @@ beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "mutator-performance-review-"));
     reportPath = join(dir, "report.jsonl");
     reviewsPath = join(dir, "reviews.json");
-    app = createApp(reportPath, reviewsPath);
+    app = createApp({ reportPath, reviewsPath });
 
     return () => rm(dir, { recursive: true, force: true });
 });
@@ -52,7 +52,7 @@ test("GET /api/reviews returns an empty JSON object when no reviews have been wr
 
 test("POST /api/reviews creates the file (and its parent directory) and stores one entry per mutation id", async () => {
     reviewsPath = join(dir, "nested", "reviews.json");
-    app = createApp(reportPath, reviewsPath);
+    app = createApp({ reportPath, reviewsPath });
 
     const first = await postReview({ mutationId: "m1", classification: "actionable — tests" });
     const second = await postReview({ mutationId: "m2", classification: "cannot determine" });
@@ -170,7 +170,7 @@ test.each(["/api/report", "/api/reviews"])(
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
         try {
-            const response = await createApp(invalidPath, invalidPath).request(route);
+            const response = await createApp({ reportPath: invalidPath, reviewsPath: invalidPath }).request(route);
 
             assert.equal(response.status, 500);
             assert.equal(await response.text(), "Internal server error");
@@ -180,3 +180,94 @@ test.each(["/api/report", "/api/reviews"])(
         }
     },
 );
+
+test("single-report mode does not accept a pilot series", async () => {
+    assert.equal(await (await app.request("/api/pilot")).json(), null);
+    assert.equal((await app.request("/api/report?series=a/b/c")).status, 400);
+});
+
+test("pilot lists series once and isolates reports and reviews across evaluators", async () => {
+    const unit = "brick-money/phpunit/Plus";
+    const stan = "brick-money/phpstan/Plus";
+    app = createApp({ pilotPath: dir });
+    await writeFile(join(dir, "runs.jsonl"), [unit, stan, unit].map((series) => JSON.stringify({ series })).join("\n"));
+    assert.deepEqual(await (await app.request("/api/pilot")).json(), [unit, stan]);
+    for (const series of [unit, stan]) {
+        await mkdir(join(dir, series), { recursive: true });
+        await writeFile(join(dir, series, "observations.jsonl"), series);
+        const query = `?series=${encodeURIComponent(series)}`;
+        assert.equal(await (await app.request(`/api/report${query}`)).text(), series);
+        const record = { mutationId: "same", classification: "cannot determine", rationale: series };
+        assert.equal(
+            (await app.request(`/api/reviews${query}`, { method: "POST", body: JSON.stringify(record) })).status,
+            204,
+        );
+        assert.deepEqual(JSON.parse(await readFile(join(dir, series, "reviews.json"), "utf8")), { same: record });
+    }
+    await app.request(`/api/reviews?series=${unit}`, {
+        method: "POST",
+        body: JSON.stringify({ mutationId: "same", classification: "" }),
+    });
+    assert.deepEqual(await (await app.request(`/api/reviews?series=${unit}`)).json(), {});
+    assert.equal((await (await app.request(`/api/reviews?series=${stan}`)).json()).same.rationale, stan);
+    for (const query of ["", "?series=unknown/phpunit/Plus", "?series=../phpunit/Plus"]) {
+        assert.equal((await app.request(`/api/reviews${query}`, { method: "POST" })).status, 404);
+    }
+});
+
+test("pilot rejects missing, malformed and unsafe manifests", async () => {
+    app = createApp({ pilotPath: dir });
+    assert.equal((await app.request("/api/pilot")).status, 404);
+    for (const content of ["{", "{}", '{"series":"../phpunit/Plus"}']) {
+        await writeFile(join(dir, "runs.jsonl"), content);
+        const response = await app.request("/api/pilot");
+        assert.equal(response.status, 500);
+        assert.match(await response.text(), /Invalid pilot manifest/);
+    }
+});
+
+test("the report directory may be created after startup", async () => {
+    const directory = join(dir, "reports");
+    app = createApp(directory);
+    assert.deepEqual(await (await app.request("/api/reports")).json(), []);
+    await mkdir(directory);
+    await writeFile(join(directory, "example & test.jsonl"), "data");
+    await writeFile(join(directory, "example.json"), "{}");
+    const query = "?report=example%20%26%20test.jsonl";
+    assert.equal(await (await app.request(`/api/report${query}`)).text(), "data");
+    const record = { mutationId: "same", classification: "cannot determine" };
+    assert.equal(
+        (await app.request(`/api/reviews${query}`, { method: "POST", body: JSON.stringify(record) })).status,
+        204,
+    );
+    assert.deepEqual(JSON.parse(await readFile(join(directory, "example & test-reviews.json"), "utf8")), {
+        same: record,
+    });
+    for (const name of ["", "example.json", "../example.jsonl", "missing.jsonl"]) {
+        assert.equal((await app.request(`/api/reviews?report=${name}`, { method: "POST" })).status, 404);
+    }
+});
+
+test("discovery sorts reports by modification time and isolates malformed pilots", async () => {
+    app = createApp(dir);
+    await writeFile(reportPath, "data");
+    await utimes(reportPath, 10, 10);
+    for (const name of ["pilot", "broken", "unrelated"]) await mkdir(join(dir, name));
+    await writeFile(join(dir, "broken", "runs.jsonl"), "{");
+    const series = "infection/phpunit/Plus";
+    await writeFile(
+        join(dir, "pilot", "runs.jsonl"),
+        [1, 2].map((round) => JSON.stringify({ series, round })).join("\n"),
+    );
+    await utimes(join(dir, "pilot", "runs.jsonl"), 20, 20);
+    assert.deepEqual(await (await app.request("/api/reports")).json(), [
+        { name: "pilot", series: [series], rounds: 2, modified: 20000 },
+        { name: "report.jsonl", modified: 10000 },
+        { name: "broken", modified: 0, error: "Invalid pilot manifest" },
+    ]);
+    assert.deepEqual(await (await app.request("/api/pilot?report=pilot")).json(), [series]);
+    const record = { mutationId: "same", classification: "cannot determine" };
+    await app.request(`/api/reviews?report=pilot&series=${series}`, { method: "POST", body: JSON.stringify(record) });
+    assert.deepEqual(JSON.parse(await readFile(join(dir, "pilot", series, "reviews.json"), "utf8")), { same: record });
+    assert.deepEqual(await (await app.request("/api/reviews?report=report.jsonl")).json(), {});
+});

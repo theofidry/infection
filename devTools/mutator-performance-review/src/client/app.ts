@@ -3,12 +3,15 @@ import { filterByMutator, indexMutations, parseJsonl, parseReviewsJson, summaris
 import { BAD_STATUSES, hasDispute, STATUS } from "../shared/metrics.ts";
 import { selectSidebar } from "./sidebar.ts";
 import type { IndexedMutation, Observation, ObservationRecord, ReviewRecord } from "../shared/types.ts";
-import { createAutosave, persistReview, type SaveStatus } from "./autosave.ts";
+import { createAutosave, type SaveStatus } from "./autosave.ts";
 import { el, renderReviewProgress } from "./dom.ts";
 import { renderCompare, renderMetrics } from "./metrics-view.ts";
+import { persistReview, seriesUrl, reportName, showReports } from "./reports.ts";
+import { setupPilot, type Report, type Series } from "./pilot.ts";
 import { renderReviewForm } from "./review-form.ts";
 
 interface State {
+    series?: string;
     mutations: Map<string, IndexedMutation>;
     reviews: Map<string, ReviewRecord>;
     selectedId: string | null;
@@ -28,22 +31,28 @@ const state: State = {
 
 // ---------- loading ----------
 
-async function loadReport(): Promise<void> {
-    const response = await fetch("/api/report");
-
-    if (!response.ok) {
-        showEmptyState(await response.text());
-        return;
-    }
+async function loadReport(series?: string): Promise<Report> {
+    const response = await fetch(seriesUrl("report", series));
+    if (!response.ok) throw new Error(await response.text());
 
     const { records, errors } = parseJsonl<ObservationRecord>(await response.text());
     const { mutations, warnings } = indexMutations(records);
+    const saved = await fetch(seriesUrl("reviews", series));
+    if (!saved.ok) throw new Error(await saved.text());
+    const { reviews, error } = parseReviewsJson(await saved.text());
+    if (error !== null) throw new Error(error);
+    return { mutations, reviews, warnings: [...errors, ...warnings] };
+}
 
-    state.mutations = mutations;
+function showReport(report: Report, mutationId?: string): void {
+    autosave.flush();
+    state.mutations = report.mutations;
+    state.reviews = report.reviews;
+    state.selectedId = mutationId ?? state.selectedId;
+    showWarnings(report.warnings);
+    updateUrl();
 
-    showWarnings([...errors, ...warnings]);
-
-    if (mutations.size === 0) {
+    if (state.mutations.size === 0) {
         showEmptyState("The report has no observations yet.");
         return;
     }
@@ -54,19 +63,10 @@ async function loadReport(): Promise<void> {
 
     populateMutatorScope();
     const firstId = renderSidebar();
+    const list = el("mutation-list");
+    const selected = list.querySelector('[aria-current="true"]');
+    renderDetail(selected ? state.selectedId : firstId, selected ?? list.firstElementChild);
     renderActiveMetrics();
-    renderDetail(firstId, el("mutation-list").firstElementChild);
-}
-
-async function loadReviews(): Promise<void> {
-    const response = await fetch("/api/reviews");
-    if (!response.ok) throw new Error(await response.text());
-    const text = await response.text();
-    const { reviews, error } = parseReviewsJson(text);
-
-    if (error !== null) throw new Error(error);
-
-    state.reviews = reviews;
 }
 
 function showEmptyState(message: string): void {
@@ -97,7 +97,7 @@ function renderActiveMetrics(): void {
         const scope = state.mutatorScope;
         renderMetrics(scope ? filterByMutator(state.mutations, scope) : state.mutations, state.reviews, scope);
     }
-    if (el("tab-compare").classList.contains("active")) {
+    if (!state.series && el("tab-compare").classList.contains("active")) {
         renderCompare(state.mutations, state.reviews, state.compareMinMutations);
     }
 }
@@ -116,6 +116,7 @@ function updateUrl(): void {
     const q = el<HTMLInputElement>("search").value;
 
     const url = new URL(globalThis.location.href);
+    if (state.series) url.searchParams.set("series", state.series);
     if (tab === "review") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
     if (status === "all" || status === "") url.searchParams.delete("status");
@@ -362,7 +363,7 @@ function saveReview(record: ReviewRecord, debounce: boolean): void {
     if (record.classification !== previous?.classification || hasDispute(record) !== hasDispute(previous)) {
         renderSidebar();
     }
-    autosave.save(record, debounce);
+    autosave.save(record, debounce, state.series);
 }
 
 function renderDetail(mutationId: string | null, selected: Element | null): void {
@@ -465,8 +466,47 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".tab-btn")) {
 }
 
 async function init(): Promise<void> {
-    await loadReviews();
-    await loadReport();
+    if (!reportName) return showReports();
+
+    el("current-report").hidden = false;
+    el("report-name").textContent = reportName;
+    const response = await fetch(seriesUrl("pilot"));
+    if (!response.ok) throw new Error(await response.text());
+    const keys: string[] | null = await response.json();
+    if (keys === null) {
+        showReport(await loadReport());
+        return;
+    }
+    if (!keys.length) {
+        showEmptyState("This pilot has no completed series.");
+        return;
+    }
+    const reports = await Promise.allSettled(
+        keys.map(async (key): Promise<Series> => {
+            const [project, evaluator, mutator] = key.split("/");
+            return { key, project, evaluator, mutator, ...(await loadReport(key)) };
+        }),
+    );
+    const available: Series[] = [];
+    const failures: string[] = [];
+    for (const [index, result] of reports.entries()) {
+        if (result.status === "fulfilled") available.push(result.value);
+        else failures.push(`${keys[index]}: ${result.reason.message}`);
+    }
+    if (!available.length) {
+        showEmptyState(failures.join(" "));
+        return;
+    }
+    setupPilot(available, (series, mutationId) => {
+        state.series = series.key;
+        state.mutatorScope = "";
+        if (mutationId) {
+            el<HTMLInputElement>("search").value = "";
+            el<HTMLSelectElement>("filter-status").value = "all";
+            switchTab("review");
+        }
+        showReport({ ...series, warnings: [...failures, ...series.warnings] }, mutationId);
+    });
 }
 
 document.addEventListener("visibilitychange", () => {

@@ -8,8 +8,5 @@
     },
     "phpStan": {
         "configDir": "project"
-    },
-    "logs": {
-        "mutatorPerformance": "../../../../var/mutator-evaluation/brick-money.jsonl"
     }
 }

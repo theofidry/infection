@@ -47,7 +47,8 @@ Each control appends to separate reports in `var/mutator-evaluation/control/phpu
 
 Run the commands below from the Infection repository root. Only the PHPUnit runs need a coverage driver.
 Brick Money's PHPUnit bootstrap requires `intl`, and its database tests use `pdo_sqlite`
-with an in-memory database.
+with an in-memory database. The runner checks both PHP CLI extensions before creating
+or cleaning the report directory.
 
 ```sh
 composer install
@@ -63,11 +64,29 @@ resolve to the same versions. Its source, tests and evaluator configurations nee
 ## Run the pilot
 
 After preparing both projects, run one round from the repository root with Bash, Git, PHP and `jq`
-available. One round runs all eight combinations of project, evaluator and mutator.
+available. By default, one round runs all eight combinations of project, evaluator and mutator.
 
 ```sh
 tests/mutator-evaluation/run-pilot
 ```
+
+Use `--help` to see the options. To run just one mutator on both projects with both evaluators,
+pass `--mutator UnwrapArrayValues` or `--mutator MatchArmRemoval`.
+
+Use `--report-dir` to name the pilot directory. The path can be absolute or relative to
+the current working directory.
+For example, the following command creates a pilot named `match-arms` in the review tool's picker.
+
+```sh
+tests/mutator-evaluation/run-pilot --mutator MatchArmRemoval \
+    --report-dir devTools/mutator-performance-review/var/reports/match-arms
+```
+
+**Reusing a pilot directory replaces its results.** The runner clears the previous run list,
+observations, generated configurations, summaries and logs, including those for mutators
+omitted from the new run. It keeps manual `reviews.json` files. Choose a new directory to keep
+the previous observations or to start with independent reviews. The runner refuses to clean
+unrelated directories or pilots containing symbolic links.
 
 For repeated observations, pass the number of complete rounds. For example, the following command
 starts a fresh pilot with three observations per mutation if all rounds generate the same population.
@@ -83,7 +102,9 @@ Both include ignored mutations. A failed command stops the pilot and leaves the 
 
 ### Inspect the results
 
-The runner prints a new directory under `var/mutator-evaluation/` for each pilot.
+The runner prints the pilot directory. By default it creates a unique directory under
+`devTools/mutator-performance-review/var/reports/`. The picker lists pilots directly under
+that directory. If you choose another location, copy the pilot there to review it.
 The following files describe the pilot and its results.
 
 | File | Contents |
@@ -92,12 +113,24 @@ The following files describe the pilot and its results.
 | `brick-money.json`, `infection.json` | Git revision, working tree changes, Composer lock file hash and evaluator versions |
 | `runs.jsonl` | One entry per completed run with its series, round, run ID, command, population size and status counts |
 
+The runner sets `logs.mutatorPerformance` in the generated configuration for each series.
 Each series has its own directory, for example `brick-money/phpstan/UnwrapArrayValues/`.
 It contains the resolved `infection.json`, a console log and a summary for each round
 (`1.log`, `1.json`, and so on), and the append-only `observations.jsonl` for the
 [review tool](../../devTools/mutator-performance-review/README.md). The runner checks the new
 observations against Infection's total and rejects duplicate mutation IDs within a run.
 If a run generates no mutations, its entry has a null run ID.
+
+Start the review tool from the repository root.
+
+```sh
+make mutator-performance-review
+```
+
+Open <http://localhost:8000> and select the pilot by its directory name.
+Choose a project and mutator, then open **Compare** to see PHPUnit and PHPStan outcomes
+side by side. Selecting an outcome opens its [review](../../devTools/mutator-performance-review/README.md#review-a-pilot).
+The app saves edits in `reviews.json` in the corresponding series directory.
 
 Use one round to check the workflow. See the [tooling limitations](../../doc/mutator-performance-tooling.md#missing-observations)
 before interpreting timing or validity measurements.

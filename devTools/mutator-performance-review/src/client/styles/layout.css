@@ -86,3 +86,50 @@ main:not([hidden]) {
 .warnings.active {
     display: block;
 }
+
+.pilot-controls:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+}
+.pilot-controls select {
+    margin-inline-start: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    color: var(--text);
+}
+
+#report-picker {
+    width: min(52rem, 95%);
+    margin: var(--space-12) auto;
+}
+#report-list {
+    list-style: none;
+    padding: 0;
+}
+#report-list li {
+    padding: var(--space-8);
+    background: var(--bg-raised);
+    border: var(--border-default);
+    border-radius: 0.5rem;
+    margin-block-end: var(--space-5);
+    overflow-wrap: anywhere;
+}
+#report-list a {
+    display: block;
+    font-weight: var(--weight-semibold);
+    margin-block-end: var(--space-3);
+}
+#report-list span,
+#current-report {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+#report-list a[href],
+#current-report a {
+    color: var(--accent);
+}
+#current-report a {
+    margin-inline-start: var(--space-4);
+}

@@ -28,7 +28,7 @@ test("clearing a classification cancels the pending text edit", async () => {
     autosave.save(removal, false);
     await vi.runAllTimersAsync();
 
-    expect(persist.mock.calls).toEqual([[removal]]);
+    expect(persist.mock.calls).toEqual([[removal, undefined]]);
     expect(autosave.hasUnsavedChanges()).toBe(false);
 });
 
@@ -46,7 +46,10 @@ test("typing coalesces edits without losing the previous mutation's draft", asyn
     autosave.save(next, true);
     await vi.advanceTimersByTimeAsync(400);
 
-    expect(persist.mock.calls).toEqual([[review], [next]]);
+    expect(persist.mock.calls).toEqual([
+        [review, undefined],
+        [next, undefined],
+    ]);
 });
 
 test("waits for the first write before sending another and reporting success", async () => {

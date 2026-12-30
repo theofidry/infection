@@ -132,3 +132,11 @@ export interface MutatorMetrics {
     mutationCount: number;
     metrics: Metrics;
 }
+
+export interface ReportEntry {
+    name: string;
+    modified: number;
+    series?: string[];
+    rounds?: number;
+    error?: string;
+}

@@ -4,10 +4,10 @@ export type SaveStatus = "saving" | "saved" | "error";
 
 // Each POST rewrites the same file. Send one at a time, even across mutations.
 export function createAutosave(
-    persist: (record: ReviewRecord) => Promise<void>,
+    persist: (record: ReviewRecord, series?: string) => Promise<void>,
     notify: (message: string, status: SaveStatus) => void,
 ) {
-    let pending: ReviewRecord | undefined;
+    let pending: { record: ReviewRecord; series?: string } | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let writes = Promise.resolve();
     let outstanding = 0;
@@ -15,17 +15,18 @@ export function createAutosave(
 
     function flush() {
         clearTimeout(timer);
-        const record = pending;
-        if (!record) return;
+        if (!pending) return;
+        const { record, series } = pending;
+        const key = series ? `${series}: ${record.mutationId}` : record.mutationId;
         pending = undefined;
         outstanding++;
 
         writes = writes.then(async () => {
             try {
-                await persist(record);
-                failed.delete(record.mutationId);
+                await persist(record, series);
+                failed.delete(key);
             } catch (error) {
-                failed.add(record.mutationId);
+                failed.add(key);
                 console.error(error);
             }
             outstanding--;
@@ -39,25 +40,15 @@ export function createAutosave(
         });
     }
 
-    function save(record: ReviewRecord, debounce: boolean) {
+    function save(record: ReviewRecord, debounce: boolean, series?: string) {
         // A new edit supersedes only the pending edit for the same mutation.
-        if (pending && pending.mutationId !== record.mutationId) flush();
+        if (pending && (pending.record.mutationId !== record.mutationId || pending.series !== series)) flush();
         clearTimeout(timer);
-        pending = record;
+        pending = { record, series };
         notify(record.classification ? "Saving…" : "Removing…", "saving");
         if (debounce) timer = setTimeout(flush, 400);
         else flush();
     }
 
     return { save, flush, hasUnsavedChanges: () => !!pending || outstanding > 0 || failed.size > 0 };
-}
-
-export async function persistReview(record: ReviewRecord): Promise<void> {
-    const response = await fetch("/api/reviews", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(record),
-        keepalive: document.hidden,
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
 }

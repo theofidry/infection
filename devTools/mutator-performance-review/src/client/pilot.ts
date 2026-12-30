@@ -1,0 +1,133 @@
+import type { IndexedMutation, ReviewRecord } from "../shared/types.ts";
+import { el } from "./dom.ts";
+
+export interface Report {
+    mutations: Map<string, IndexedMutation>;
+    reviews: Map<string, ReviewRecord>;
+    warnings: string[];
+}
+
+export interface Series extends Report {
+    key: string;
+    project: string;
+    evaluator: string;
+    mutator: string;
+}
+
+function selectValue(id: string, values: string[], preferred: string): string {
+    const select = el<HTMLSelectElement>(id);
+    select.replaceChildren();
+    for (const value of new Set(values)) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value;
+        select.append(option);
+    }
+    select.value = values.includes(preferred) ? preferred : values[0];
+    return select.value;
+}
+
+export function setupPilot(series: Series[], activate: (report: Series, mutationId?: string) => void): void {
+    el("pilot-controls").hidden = false;
+    el("report-compare").hidden = true;
+    el("pilot-compare").hidden = false;
+    el("metrics-scope").hidden = true;
+
+    function choose(preferred: string[], mutationId?: string) {
+        const project = selectValue(
+            "pilot-project",
+            series.map((s) => s.project),
+            preferred[0],
+        );
+        const candidates = series.filter((s) => s.project === project);
+        const evaluator = selectValue(
+            "pilot-evaluator",
+            candidates.map((s) => s.evaluator),
+            preferred[1],
+        );
+        const reports = candidates.filter((s) => s.evaluator === evaluator);
+        const mutator = selectValue(
+            "pilot-mutator",
+            reports.map((s) => s.mutator),
+            preferred[2],
+        );
+        const selected = reports.find((s) => s.mutator === mutator);
+        if (!selected) return;
+
+        activate(selected, mutationId);
+        renderComparison(
+            candidates.filter((s) => s.mutator === mutator),
+            (target, id) => {
+                choose([target.project, target.evaluator, target.mutator], id);
+            },
+        );
+    }
+
+    el("pilot-controls").addEventListener("change", () => {
+        choose(["project", "evaluator", "mutator"].map((name) => el<HTMLSelectElement>(`pilot-${name}`).value));
+    });
+    const wanted = new URL(location.href).searchParams.get("series");
+    choose((series.find((s) => s.key === wanted) ?? series[0]).key.split("/"));
+}
+
+// Each evaluator keeps its own observations. Counts show repeated outcomes for the same mutation.
+function statuses(mutation: IndexedMutation): string {
+    const counts = new Map<string, number>();
+    for (const { detectionStatus } of mutation.observations) {
+        counts.set(detectionStatus, (counts.get(detectionStatus) ?? 0) + 1);
+    }
+    return [...counts].map(([status, count]) => (count === 1 ? status : `${status} × ${count}`)).join(", ");
+}
+
+function renderComparison(reports: Series[], review: (target: Series, id: string) => void): void {
+    const container = el("pilot-compare");
+    const mutations = new Map<string, IndexedMutation>();
+    for (const report of reports) {
+        for (const [id, mutation] of report.mutations) mutations.set(id, mutation);
+    }
+    const card = document.createElement("section");
+    card.className = "card compare-card";
+    const title = document.createElement("h3");
+    title.textContent = `Evaluator outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
+    const description = document.createElement("p");
+    description.className = "desc";
+    description.textContent =
+        "Select an outcome to review that mutation. A dash means the evaluator has no observation for that ID.";
+    const table = document.createElement("table");
+    table.className = "pilot-outcomes";
+    const heading = table.createTHead().insertRow();
+    for (const label of ["Mutation", ...reports.map((s) => s.evaluator)]) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = label;
+        heading.append(th);
+    }
+    const body = table.createTBody();
+    for (const [id, { meta }] of mutations) {
+        const row = body.insertRow();
+        const file = document.createElement("th");
+        file.scope = "row";
+        file.textContent = `${meta.source?.file?.split("/").pop() ?? "?"}:${meta.source?.startLine ?? "?"}`;
+        file.title = meta.source?.file ?? "";
+        const hash = document.createElement("code");
+        hash.textContent = id.slice(0, 10);
+        hash.title = id;
+        file.append(hash);
+        row.append(file);
+        for (const report of reports) {
+            const mutation = report.mutations.get(id);
+            const cell = row.insertCell();
+            if (!mutation) {
+                cell.textContent = "—";
+                continue;
+            }
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = statuses(mutation);
+            button.onclick = () => review(report, id);
+            cell.append(button);
+        }
+    }
+    card.append(title, description, table);
+    container.replaceChildren(card);
+}

@@ -1,7 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, stat, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { Hono } from "hono";
-import type { ReviewRecord } from "./shared/types.ts";
+import { parseJsonl } from "./shared/parse.ts";
+import type { ReportEntry, ReviewRecord } from "./shared/types.ts";
 
 type Reviews = Record<string, ReviewRecord>;
 
@@ -30,8 +31,94 @@ async function writeReviews(path: string, reviews: Reviews): Promise<void> {
     await rename(tmpPath, path);
 }
 
-export function createApp(reportPath: string, reviewsPath: string) {
-    const app = new Hono();
+interface Paths {
+    reportPath: string;
+    reviewsPath: string;
+}
+
+async function pilotSummary(directory: string) {
+    const manifest = await readFile(resolve(directory, "runs.jsonl"), "utf8");
+    const { records, errors } = parseJsonl<{ series?: unknown; round?: number }>(manifest);
+    const series = new Set<string>();
+    for (const { series: key } of records) {
+        if (typeof key !== "string" || !/^[\w-]+\/[\w-]+\/[\w-]+$/.test(key)) {
+            throw new SyntaxError("Expected project/evaluator/mutator in runs.jsonl");
+        }
+        series.add(key);
+    }
+    if (errors.length) throw new SyntaxError(errors[0]);
+    return { series: [...series], rounds: new Set(records.map((record) => record.round)).size };
+}
+
+async function entries(directory: string) {
+    return readdir(directory, { withFileTypes: true }).catch((error) => {
+        if (isMissing(error)) return [];
+        throw error;
+    });
+}
+
+async function listReports(directory: string): Promise<ReportEntry[]> {
+    const reports: ReportEntry[] = [];
+    for (const entry of await entries(directory)) {
+        const name = entry.name;
+        const path = resolve(directory, name);
+        if (entry.isFile() && name.endsWith(".jsonl")) {
+            reports.push({ name, modified: (await stat(path)).mtimeMs });
+        } else if (entry.isDirectory()) {
+            try {
+                const modified = (await stat(resolve(path, "runs.jsonl"))).mtimeMs;
+                reports.push({ name, modified, ...(await pilotSummary(path)) });
+            } catch (error) {
+                if (isMissing(error)) continue;
+                if (!(error instanceof SyntaxError)) throw error;
+                reports.push({ name, modified: 0, error: "Invalid pilot manifest" });
+            }
+        }
+    }
+    return reports.sort((a, b) => b.modified - a.modified);
+}
+
+async function findReport(directory: string, name: string | undefined) {
+    const entry = (await entries(directory)).find((entry) => entry.name === name);
+    if (!entry) return;
+    const path = resolve(directory, entry.name);
+    if (entry.isDirectory()) return { pilotPath: path };
+    if (entry.isFile() && path.endsWith(".jsonl"))
+        return { reportPath: path, reviewsPath: path.replace(/\.jsonl$/, "-reviews.json") };
+}
+
+export function createApp(source: string | Paths | { pilotPath: string }) {
+    const app = new Hono<{ Variables: { paths: Paths } }>();
+
+    if (typeof source === "string") app.get("/api/reports", async (c) => c.json(await listReports(source)));
+
+    app.use("/api/*", async (c, next) => {
+        const report = typeof source === "string" ? await findReport(source, c.req.query("report")) : source;
+        if (!report) return c.text("Report not found", 404);
+        if (!("pilotPath" in report)) {
+            if (c.req.path === "/api/pilot") return c.json(null);
+            if (c.req.query("series") !== undefined) return c.text("No pilot configured", 400);
+            c.set("paths", report);
+        } else {
+            const { pilotPath } = report;
+            let series: string[];
+            try {
+                series = (await pilotSummary(pilotPath)).series;
+            } catch (error) {
+                if (isMissing(error)) return c.text("Pilot runs.jsonl not found", 404);
+                if (error instanceof SyntaxError) return c.text(`Invalid pilot manifest: ${error.message}`, 500);
+                throw error;
+            }
+            if (c.req.path === "/api/pilot") return c.json(series);
+            const key = c.req.query("series");
+            if (!key || !series.includes(key)) return c.text("Unknown pilot series", 404);
+            c.set("paths", {
+                reportPath: resolve(pilotPath, key, "observations.jsonl"),
+                reviewsPath: resolve(pilotPath, key, "reviews.json"),
+            });
+        }
+        await next();
+    });
 
     app.onError((error, c) => {
         if (error instanceof SyntaxError) return c.text(`Reviews file is corrupt: ${error.message}`, 500);
@@ -40,6 +127,7 @@ export function createApp(reportPath: string, reviewsPath: string) {
     });
 
     app.get("/api/report", async (c) => {
+        const { reportPath } = c.get("paths");
         try {
             return c.body(await readFile(reportPath), 200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
         } catch (error) {
@@ -49,6 +137,7 @@ export function createApp(reportPath: string, reviewsPath: string) {
     });
 
     app.get("/api/reviews", async (c) => {
+        const { reviewsPath } = c.get("paths");
         return c.body(serializeReviews(await readReviews(reviewsPath)), 200, {
             "Content-Type": "application/json; charset=utf-8",
         });
@@ -72,6 +161,7 @@ export function createApp(reportPath: string, reviewsPath: string) {
             return c.text("Expected an object with a non-empty string mutationId", 400);
         }
 
+        const { reviewsPath } = c.get("paths");
         const reviews = await readReviews(reviewsPath);
         const review = record as ReviewRecord;
         if (review.classification === "") {
@@ -87,8 +177,4 @@ export function createApp(reportPath: string, reviewsPath: string) {
     return app;
 }
 
-// Resolve overrides relative to the repository root, just like Infection's report paths.
-export default createApp(
-    resolve("../..", process.env.REPORT_PATH ?? "var/mutator-performance.jsonl"),
-    resolve("../..", process.env.REVIEWS_PATH ?? "var/mutator-performance-reviews.json"),
-);
+export default createApp(resolve("var/reports"));
