@@ -293,7 +293,7 @@ In this mode Infection checks the original code with the analyser, then runs the
 each eligible mutant. It skips test runner setup and coverage collection. All source locations
 are eligible regardless of test coverage, so `--with-uncovered` is implicit. Each observation has
 an empty `tests` list. Use `--with-ignored` to include excluded mutations without evaluating them.
-The [control verifier](../tests/mutator-evaluation/control/verify) checks the PHPStan findings
+Each [control verifier](../tests/mutator-evaluation/README.md#verify-the-controls) checks the PHPStan findings
 against the same mutation IDs as the shared PHPUnit cases.
 
 ### Missing Observations

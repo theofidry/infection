@@ -22,18 +22,29 @@ composer install
 tests/mutator-evaluation/control/verify
 ```
 
+To verify a single control, run its own script.
+
+```sh
+tests/mutator-evaluation/control/unwrap-array-values/verify
+tests/mutator-evaluation/control/match-arm-removal/verify
+```
+
+Each control defines its expected results in its executable `verify` script.
+The [shared checks](control/verification.sh) compare the PHPUnit and PHPStan results.
+The top-level verifier runs every `control/*/verify` and exits with a failure if any control fails.
+
 | Control | Shared by PHPUnit and PHPStan | Additional PHPUnit cases |
 | --- | --- | --- |
 | `UnwrapArrayValues` | Returning an associative array or a filtered array with gaps violates a `list<string>` return type. | Exporting a JSON array and a positionally indexed row requires consecutive numeric keys. |
 | `MatchArmRemoval` | Each of three delivery methods needs a fee. Removing any arm makes the enum match incomplete. | The shipping zone depends on three grouped countries, one separate country and a default destination. |
 
 PHPUnit covers `src/` and `phpunit-only/`. The latter contains scenarios where a type check alone
-cannot establish the full behaviour. The verifier runs Infection with `--with-uncovered --with-ignored` and checks
-that PHPUnit kills all four array mutants and all eight match mutants. One additional call in
+cannot establish the full behaviour. Both controls run Infection with `--with-uncovered --with-ignored`.
+PHPUnit must kill all four array mutants and all eight match mutants. One additional call in
 `RecipientExport::names()` has the exclusion reason `EQUIVALENT` because `array_keys()` already returns
 a list. The report records it as the fifth mutation with status `ignored`.
 
-The verifier uses `infection.phpstan.json5` and `--static-analysis-only` for the shared cases in
+Each verifier uses `infection.phpstan.json5` and `--static-analysis-only` for the shared cases in
 `src/`. PHPStan checks the original code at maximum level and evaluates each mutant. The verifier
 matches the mutation IDs against the PHPUnit run and checks for exactly one diagnostic per mutant.
 The two array mutants must produce `return.type` and the three enum mutants must produce `match.unhandled`.

@@ -3,45 +3,17 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-root=$(cd ../../.. && pwd)
-scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
 
-verify_control() (
-    local project=$1 kills=$2 shared=$3 diagnostic=$4 ignored=$5
-    local report="$scratch/$project.json"
-    local analysis="$scratch/$project.phpstan.json"
-    cd "$project"
+status=0
 
-    "$root/bin/infection" --with-uncovered --with-ignored --no-progress --no-interaction --logger-json="$report"
+for verifier in */verify; do
+    echo "Verifying ${verifier%/verify}"
 
-    # An ignored mutation contributes to the population but has no evaluation attempt.
-    jq -er --arg source "$PWD/src/" --argjson kills "$kills" --argjson shared "$shared" --argjson ignored "$ignored" '
-        [.killed[] | select(.mutator.originalFilePath | startswith($source))] as $mutants |
-        if .stats.totalMutantsCount == ($kills + $ignored) and .stats.ignoredCount == $ignored
-            and .stats.killedCount == $kills and ($mutants | length) == $shared
-        then $mutants[].id
-        else error("Expected \($kills) PHPUnit kills (\($shared) shared) and \($ignored) ignored")
-        end
-    ' "$report" > "$scratch/ids"
+    if ! "./$verifier"; then
+        echo "Verification failed for ${verifier%/verify}" >&2
 
-    "$root/bin/infection" -c infection.phpstan.json5 --static-analysis-only --with-ignored \
-        --no-progress --no-interaction --logger-json="$analysis"
+        status=1
+    fi
+done
 
-    # Match the shared mutations by ID and check PHPStan's JSON before the verbose stderr output.
-    jq -er --rawfile ids "$scratch/ids" --arg expected "$diagnostic" '
-        if .stats.totalMutantsCount == .stats.killedByStaticAnalysisCount
-            and ([.killedByStaticAnalysis[].id] | sort) == ($ids | split("\n") | map(select(length > 0)) | sort)
-        then .killedByStaticAnalysis[]
-        else error("PHPStan must detect exactly the shared mutants")
-        end |
-        (.processOutput | split("\n")[0] | fromjson) as $result |
-        if $result.errors == [] and [$result.files[].messages[].identifier] == [$expected]
-        then "\(.id) \($expected)"
-        else error("Expected only \($expected) for \(.id), got \($result)")
-        end
-    ' "$analysis"
-)
-
-verify_control unwrap-array-values 4 2 return.type 1
-verify_control match-arm-removal 8 3 match.unhandled 0
+exit "$status"
