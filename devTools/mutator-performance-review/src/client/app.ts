@@ -50,12 +50,12 @@ const EVALUATED_STATUS_ORDER: readonly string[] = [
 /** Fixed display order for the "Non-evaluated mutations" card (see renderStatusChart()), roughly by how often each turns up in practice. */
 const NOT_EVALUATED_STATUS_ORDER: readonly string[] = [STATUS.NOT_COVERED, STATUS.SKIPPED, STATUS.IGNORED];
 
-/** Resolves a CSS custom property to a concrete color — Canvas 2D fills don't understand `var()`. */
+/** Resolves a CSS custom property because Canvas 2D does not understand `var()`. */
 function token(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-/** Resolves a status's declared `--status-N` custom property (see app.css). */
+/** Resolves a status's declared `--status-N` custom property (see tokens.css). */
 function statusColor(status: string): string {
     return token(`--status-${EVALUATED_STATUS_ORDER.indexOf(status) + 1}`);
 }
@@ -383,16 +383,15 @@ const centerTextPlugin = {
         } = chart;
         const cx = (left + right) / 2;
         const cy = (top + bottom) / 2;
-        const style = getComputedStyle(chart.canvas);
 
         ctx.save();
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = style.getPropertyValue("--text").trim();
-        ctx.font = "700 32px system-ui, sans-serif";
+        ctx.fillStyle = token("--text");
+        ctx.font = token("--chart-font-total");
         ctx.fillText(String(total), cx, cy - 12);
-        ctx.fillStyle = style.getPropertyValue("--text-muted").trim();
-        ctx.font = "13px system-ui, sans-serif";
+        ctx.fillStyle = token("--text-muted");
+        ctx.font = token("--chart-font-label");
         ctx.fillText("OBSERVATIONS", cx, cy + 16);
         ctx.restore();
     },
@@ -876,7 +875,7 @@ const barValuePlugin = {
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillStyle = token("--text-muted");
-        ctx.font = "11px system-ui, sans-serif";
+        ctx.font = token("--chart-font-tick");
 
         for (const [i, element] of chart.getDatasetMeta(0).data.entries()) {
             ctx.fillText(labels[i] ?? "", element.x + 8, element.y);
@@ -924,7 +923,7 @@ const referencePlugin = {
         const label = dataset.spreadLabel ?? "";
         const flip = median > (chart.chartArea.left + chart.chartArea.right) / 2;
         ctx.fillStyle = token("--text-muted");
-        ctx.font = "11px system-ui, sans-serif";
+        ctx.font = token("--chart-font-tick");
         ctx.textAlign = flip ? "right" : "left";
         ctx.textBaseline = "bottom";
         ctx.fillText(label, median + (flip ? -5 : 5), top - 3);
@@ -953,6 +952,7 @@ function buildCompareChart(
 
     const { format, axis } = definition.compare;
     const percent = axis === "percent";
+    const tickFont = { size: Number.parseFloat(token("--font-size-fine")) };
 
     compareCharts.push(
         new Chart<"bar">(canvas, {
@@ -989,14 +989,14 @@ function buildCompareChart(
                         grid: { color: token("--border") },
                         ticks: {
                             color: token("--text-muted"),
-                            font: { size: 11 },
+                            font: tickFont,
                             callback: (value) => (percent ? `${Number(value) * 100}%` : String(value)),
                         },
                     },
                     y: {
                         border: { display: false },
                         grid: { display: false },
-                        ticks: { color: token("--text"), font: { size: 11 }, autoSkip: false },
+                        ticks: { color: token("--text"), font: tickFont, autoSkip: false },
                     },
                 },
                 plugins: {

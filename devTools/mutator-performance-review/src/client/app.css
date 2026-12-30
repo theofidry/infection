@@ -1,65 +1,5 @@
-:root {
-    --bg: #f5f6f8;
-    --bg-raised: #ffffff;
-    --bg-sunken: #ececef;
-    --border: #dcdfe4;
-    --text: #1c1e21;
-    --text-muted: #61656b;
-    --accent: #2f5fd6;
-    --accent-text: #ffffff;
-    --danger: #b3261e;
-    --add-bg: #e3f7e8;
-    --add-text: #1c6b32;
-    --del-bg: #fbe7e7;
-    --del-text: #9a2323;
-    --hunk-text: #7a5b00;
-    --ok: #1c6b32;
-    --warn: #8a5a00;
-    /* One hue per evaluated DetectionStatus, fixed order (matches EVALUATED_STATUS_ORDER in app.ts)
-     so a status keeps its color across reports regardless of which ones a given report has. This
-     exact 6-slot sequence passes the dataviz skill's validate_palette.js CVD/contrast checks for
-     *adjacent* pairs in both modes; the legend (always visible, never hover-only) is the mitigation
-     for the residual case where two non-adjacent slots end up next to each other because everything
-     between them is absent from a sparse report. */
-    --status-1: #2a78d6;
-    --status-2: #eb6834;
-    --status-3: #1baf7a;
-    --status-4: #eda100;
-    --status-5: #e87ba4;
-    --status-6: #008300;
-    /* Reference band and median line on the Compare charts. Deliberately a neutral, not a hue: it is
-     context behind the data, and a colour here would read as a second series. */
-    --reference-band: rgba(97, 101, 107, 0.1);
-    --reference-line: #9ba0a8;
-}
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #16171a;
-        --bg-raised: #1f2125;
-        --bg-sunken: #131417;
-        --border: #33363c;
-        --text: #e7e8ea;
-        --text-muted: #9a9ea6;
-        --accent: #6f95f0;
-        --accent-text: #0d1220;
-        --danger: #ff8f87;
-        --add-bg: #103821;
-        --add-text: #7fe3a0;
-        --del-bg: #3a1717;
-        --del-text: #ff9b93;
-        --hunk-text: #d9b35a;
-        --ok: #7fe3a0;
-        --warn: #d9b35a;
-        --status-1: #3987e5;
-        --status-2: #d95926;
-        --status-3: #199e70;
-        --status-4: #c98500;
-        --status-5: #d55181;
-        --status-6: #008300;
-        --reference-band: rgba(154, 158, 166, 0.13);
-        --reference-line: #6e737b;
-    }
-}
+@import "./tokens.css";
+
 * {
     box-sizing: border-box;
 }
@@ -69,13 +9,7 @@ body {
     height: 100%;
     background: var(--bg);
     color: var(--text);
-    font:
-        14px / 1.5 -apple-system,
-        BlinkMacSystemFont,
-        "Segoe UI",
-        Helvetica,
-        Arial,
-        sans-serif;
+    font: var(--font-size-body) / var(--leading-body) var(--font-sans);
 }
 body {
     display: flex;
@@ -84,20 +18,20 @@ body {
 code,
 pre,
 .mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
 }
 
 header {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
+    gap: var(--space-6);
+    padding: var(--space-5) var(--space-8);
     background: var(--bg-raised);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--border-default);
     flex-wrap: wrap;
 }
 header h1 {
-    font-size: 15px;
+    font-size: var(--font-size-title);
     margin: 0;
     white-space: nowrap;
 }
@@ -106,19 +40,19 @@ header .spacer {
 }
 .tabs {
     display: flex;
-    gap: 4px;
-    padding: 0 16px;
+    gap: var(--space-2);
+    padding: 0 var(--space-8);
     background: var(--bg-raised);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--border-default);
 }
 .tab-btn {
     border: none;
     background: transparent;
     color: var(--text-muted);
-    padding: 10px 14px;
+    padding: var(--space-5) var(--space-7);
     font: inherit;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--weight-semibold);
     cursor: pointer;
     border-bottom: 2px solid transparent;
     margin-bottom: -1px;
@@ -132,39 +66,39 @@ header .spacer {
 }
 
 .section-heading {
-    font-size: 13px;
-    margin: 0 0 10px;
+    font-size: var(--font-size-label);
+    margin: 0 0 var(--space-5);
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-uppercase);
 }
 .subsection-heading {
-    font-size: 12px;
-    margin: 22px 0 10px;
+    font-size: var(--font-size-small);
+    margin: var(--space-11) 0 var(--space-5);
     color: var(--text);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 .subsection-heading:first-of-type {
-    margin-top: 4px;
+    margin-top: var(--space-2);
 }
 .subsection-hint {
     color: var(--text-muted);
-    font-weight: 400;
+    font-weight: var(--weight-regular);
     text-transform: none;
     letter-spacing: normal;
 }
 
 .stats {
     display: flex;
-    gap: 8px;
+    gap: var(--space-4);
     flex-wrap: wrap;
-    font-size: 12px;
+    font-size: var(--font-size-small);
 }
 .chip {
-    border: 1px solid var(--border);
+    border: var(--border-default);
     background: var(--bg-sunken);
-    border-radius: 999px;
-    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    padding: 3px var(--space-5);
     color: var(--text-muted);
     white-space: nowrap;
 }
@@ -177,14 +111,14 @@ header .spacer {
    gets full width, a card of its own, and a much thicker bar. */
 #metrics-review-progress {
     background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 18px;
-    margin-top: 14px;
+    border: var(--border-default);
+    border-radius: var(--radius-card);
+    padding: var(--space-7) var(--space-9);
+    margin-top: var(--space-7);
 }
 #metrics-review-progress .review-progress-label {
-    font-size: 14px;
-    margin-bottom: 8px;
+    font-size: var(--font-size-body);
+    margin-bottom: var(--space-4);
 }
 #metrics-review-progress .review-progress-bar {
     height: 14px;
@@ -192,13 +126,13 @@ header .spacer {
 .status-breakdown {
     display: flex;
     align-items: flex-start;
-    gap: 24px;
+    gap: var(--space-12);
     flex-wrap: wrap;
-    margin-top: 14px;
+    margin-top: var(--space-7);
 }
 .donut-box {
     flex-shrink: 0;
-    margin-top: 6px;
+    margin-top: var(--space-3);
 }
 .donut-box canvas {
     display: block;
@@ -209,13 +143,13 @@ header .spacer {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 12.5px;
+    gap: var(--space-3);
+    font-size: var(--font-size-compact);
 }
 .donut-legend li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
 }
 .donut-legend .swatch {
     width: 10px;
@@ -236,22 +170,22 @@ header .spacer {
     flex: 1;
     min-width: 240px;
     background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
+    border: var(--border-default);
+    border-radius: var(--radius-card);
+    padding: var(--space-7) var(--space-8);
 }
 .non-evaluated-card h3 {
-    font-size: 12.5px;
-    margin: 0 0 6px;
+    font-size: var(--font-size-compact);
+    margin: 0 0 var(--space-3);
     color: var(--text);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-uppercase);
 }
 .non-evaluated-card .desc {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin: 0 0 10px;
-    line-height: 1.4;
+    margin: 0 0 var(--space-5);
+    line-height: var(--leading-compact);
 }
 .non-evaluated-card ul {
     list-style: none;
@@ -259,15 +193,15 @@ header .spacer {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 12.5px;
+    gap: var(--space-3);
+    font-size: var(--font-size-compact);
 }
 .non-evaluated-card li {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
-    padding-top: 6px;
-    border-top: 1px solid var(--border);
+    gap: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: var(--border-default);
 }
 .non-evaluated-card li:first-child {
     padding-top: 0;
@@ -294,7 +228,7 @@ main {
     justify-content: center;
     color: var(--text-muted);
     text-align: center;
-    padding: 40px;
+    padding: var(--space-20);
 }
 
 .tab-panel {
@@ -314,70 +248,71 @@ main {
 #sidebar {
     width: 320px;
     flex-shrink: 0;
-    border-right: 1px solid var(--border);
+    border-right: var(--border-default);
     background: var(--bg-raised);
     display: flex;
     flex-direction: column;
     min-height: 0;
 }
 .review-progress {
-    padding: 10px 10px 8px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-5) var(--space-5) var(--space-4);
+    border-bottom: var(--border-default);
 }
 .review-progress-label {
-    font-size: 12px;
+    font-size: var(--font-size-small);
     color: var(--text-muted);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-3);
 }
 .review-progress-label b {
     color: var(--text);
 }
 .review-progress-bar {
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--bg-sunken);
     overflow: hidden;
     cursor: help;
 }
 .review-progress-fill {
     height: 100%;
-    background: var(--ok);
-    border-radius: 999px;
-    transition: width 0.2s ease;
+    background: var(--success-text);
+    border-radius: var(--radius-pill);
+    transition: width var(--motion-standard);
 }
 
 #sidebar .controls {
-    padding: 10px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-5);
+    border-bottom: var(--border-default);
     display: flex;
-    gap: 6px;
+    gap: var(--space-3);
 }
 #sidebar input[type="search"] {
     flex: 1;
-    border: 1px solid var(--border);
+    border: var(--border-default);
     background: var(--bg-sunken);
     color: var(--text);
-    padding: 6px 8px;
-    border-radius: 6px;
-    font-size: 12.5px;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-compact);
 }
 #sidebar select {
-    border: 1px solid var(--border);
+    border: var(--border-default);
     background: var(--bg-sunken);
     color: var(--text);
-    border-radius: 6px;
-    font-size: 12.5px;
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-compact);
 }
 #mutation-list {
     flex: 1;
     overflow-y: auto;
 }
 .m-item {
-    padding: 9px 12px;
-    border-bottom: 1px solid var(--border);
+    --selection-width: 3px;
+    padding: 9px var(--space-6);
+    border-bottom: var(--border-default);
     cursor: pointer;
     display: flex;
-    gap: 8px;
+    gap: var(--space-4);
     align-items: flex-start;
 }
 .m-item:hover {
@@ -385,8 +320,8 @@ main {
 }
 .m-item.selected {
     background: var(--bg-sunken);
-    border-left: 3px solid var(--accent);
-    padding-left: 9px;
+    border-left: var(--selection-width) solid var(--accent);
+    padding-left: calc(var(--space-6) - var(--selection-width));
 }
 .m-item .dot {
     margin-top: 5px;
@@ -397,7 +332,7 @@ main {
     flex-shrink: 0;
 }
 .m-item .dot.reviewed {
-    background: var(--ok);
+    background: var(--success-text);
 }
 .m-item .dot.unstable {
     background: var(--warn);
@@ -406,12 +341,12 @@ main {
     min-width: 0;
 }
 .m-item .mutator {
-    font-weight: 600;
-    font-size: 13px;
+    font-weight: var(--weight-semibold);
+    font-size: var(--font-size-label);
 }
 .m-item .loc {
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -420,33 +355,33 @@ main {
 #detail {
     flex: 1;
     overflow-y: auto;
-    padding: 20px 28px;
+    padding: var(--space-10) var(--space-14);
     min-width: 0;
 }
 #detail .placeholder {
     color: var(--text-muted);
-    padding: 40px;
+    padding: var(--space-20);
     text-align: center;
 }
 
 .card {
     background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 18px;
-    margin-bottom: 16px;
+    border: var(--border-default);
+    border-radius: var(--radius-card);
+    padding: var(--card-padding);
+    margin-bottom: var(--space-8);
 }
 .card h2 {
-    font-size: 13px;
-    margin: 0 0 10px;
+    font-size: var(--font-size-label);
+    margin: 0 0 var(--space-5);
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-uppercase);
 }
 
 #m-header h2 {
-    font-size: 18px;
-    margin: 0 0 4px;
+    font-size: var(--font-size-heading);
+    margin: 0 0 var(--space-2);
     color: var(--text);
     text-transform: none;
     letter-spacing: 0;
@@ -454,7 +389,7 @@ main {
 #m-header .loc {
     display: block;
     color: var(--text-muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-compact);
     word-break: break-all;
     text-decoration: none;
 }
@@ -470,8 +405,8 @@ main {
 }
 #m-header .mutation-id {
     color: var(--text-muted);
-    font-size: 11px;
-    margin-top: 4px;
+    font-size: var(--font-size-fine);
+    margin-top: var(--space-2);
     word-break: break-all;
 }
 
@@ -479,12 +414,12 @@ pre.diff {
     margin: 0;
     overflow-x: auto;
     background: var(--bg-sunken);
-    border-radius: 8px;
-    padding: 10px 0;
-    font-size: 12.5px;
+    border-radius: var(--radius-panel);
+    padding: var(--space-5) 0;
+    font-size: var(--font-size-compact);
 }
 pre.diff .line {
-    padding: 1px 14px;
+    padding: 1px var(--space-7);
     white-space: pre;
 }
 pre.diff .add {
@@ -497,63 +432,63 @@ pre.diff .del {
 }
 pre.diff .hunk {
     color: var(--hunk-text);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 
 .obs {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 10px;
-    margin-bottom: 8px;
-    font-size: 12.5px;
+    border: var(--border-default);
+    border-radius: var(--radius-panel);
+    padding: var(--space-4) var(--space-5);
+    margin-bottom: var(--space-4);
+    font-size: var(--font-size-compact);
 }
 .obs summary {
     cursor: pointer;
     display: flex;
-    gap: 10px;
+    gap: var(--space-5);
     align-items: center;
 }
 .obs summary .run {
     color: var(--text-muted);
 }
 .obs summary .status {
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 }
 .obs summary .status.bad {
     color: var(--danger);
 }
 .obs summary .status.good {
-    color: var(--ok);
+    color: var(--success-text);
 }
 .obs .tests {
-    margin: 8px 0 0;
-    padding-left: 18px;
+    margin: var(--space-4) 0 0;
+    padding-left: var(--space-9);
     color: var(--text-muted);
 }
 .obs .output {
-    margin-top: 8px;
+    margin-top: var(--space-4);
     background: var(--bg-sunken);
-    border-radius: 6px;
-    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    padding: var(--space-4) var(--space-5);
     max-height: 240px;
     overflow: auto;
     white-space: pre-wrap;
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
 }
 
 .classification-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-3);
 }
 .classification-option {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
+    gap: var(--space-5);
+    padding: var(--space-4) var(--space-5);
+    border: var(--border-default);
     background: var(--bg-sunken);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
     cursor: pointer;
 }
 .classification-option:hover {
@@ -569,43 +504,43 @@ pre.diff .hunk {
     background: var(--bg-raised);
 }
 .classification-option .term {
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--weight-semibold);
     color: var(--text);
 }
 .classification-option .legend-text {
-    font-size: 12px;
+    font-size: var(--font-size-small);
     color: var(--text-muted);
-    margin-top: 2px;
+    margin-top: var(--space-1);
 }
 
 .field-label {
     display: block;
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-3);
 }
 .required-mark {
     color: var(--danger);
 }
 
 .field {
-    margin-top: 12px;
+    margin-top: var(--space-6);
 }
 .field label {
     display: block;
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2);
 }
 .field textarea,
 .field input[type="text"] {
     width: 100%;
-    border: 1px solid var(--border);
+    border: var(--border-default);
     background: var(--bg-sunken);
     color: var(--text);
-    border-radius: 6px;
-    padding: 8px;
+    border-radius: var(--radius-control);
+    padding: var(--space-4);
     font: inherit;
     resize: vertical;
 }
@@ -615,20 +550,20 @@ pre.diff .hunk {
 
 .toast {
     position: fixed;
-    right: 20px;
-    bottom: 20px;
+    right: var(--space-10);
+    bottom: var(--space-10);
     z-index: 100;
-    padding: 9px 18px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 600;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    padding: 9px var(--space-9);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-label);
+    font-weight: var(--weight-semibold);
+    box-shadow: var(--shadow-toast);
     pointer-events: none;
     opacity: 0;
     transform: translateY(8px);
     transition:
-        opacity 0.15s ease,
-        transform 0.15s ease;
+        opacity var(--motion-fast),
+        transform var(--motion-fast);
 }
 .toast.visible {
     opacity: 1;
@@ -637,24 +572,24 @@ pre.diff .hunk {
 .toast.saving {
     background: var(--bg-raised);
     color: var(--text-muted);
-    border: 1px solid var(--border);
+    border: var(--border-default);
 }
 .toast.saved {
-    background: var(--add-bg);
-    color: var(--add-text);
+    background: var(--success-bg);
+    color: var(--success-text);
 }
 .toast.error {
-    background: var(--del-bg);
-    color: var(--del-text);
+    background: var(--error-bg);
+    color: var(--error-text);
 }
 
 .metrics-page {
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: var(--space-14);
     max-width: 900px;
     margin: 0 auto;
-    padding: 24px 28px 40px;
+    padding: var(--space-12) var(--space-14) var(--space-20);
 }
 
 /* Scopes every figure below it to one mutator, so it sits above the first section rather than
@@ -662,27 +597,27 @@ pre.diff .hunk {
 .metrics-scope {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-5);
     flex-wrap: wrap;
-    margin-bottom: -8px;
+    margin-bottom: calc(-1 * var(--space-4));
 }
 .metrics-scope label {
-    font-size: 13px;
+    font-size: var(--font-size-label);
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-uppercase);
 }
 .metrics-scope select {
-    border: 1px solid var(--border);
+    border: var(--border-default);
     background: var(--bg-sunken);
     color: var(--text);
-    border-radius: 6px;
-    padding: 5px 8px;
-    font-size: 12.5px;
+    border-radius: var(--radius-control);
+    padding: 5px var(--space-4);
+    font-size: var(--font-size-compact);
     max-width: 280px;
 }
 .metrics-scope-hint {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
 }
 
@@ -691,125 +626,125 @@ pre.diff .hunk {
 .compare-grid {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-6);
 }
 .compare-card {
     background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 18px;
+    border: var(--border-default);
+    border-radius: var(--radius-card);
+    padding: var(--card-padding);
 }
 .compare-card h3 {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     margin: 0;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-uppercase);
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-4);
 }
 .compare-better {
     text-transform: none;
     letter-spacing: normal;
-    font-weight: 400;
-    font-size: 11px;
+    font-weight: var(--weight-regular);
+    font-size: var(--font-size-fine);
     color: var(--text-muted);
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border: var(--border-default);
+    border-radius: var(--radius-pill);
     padding: 1px 7px;
 }
 .compare-card .desc {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin: 8px 0 0;
-    line-height: 1.4;
+    margin: var(--space-4) 0 0;
+    line-height: var(--leading-compact);
 }
 .chart-wrap {
     position: relative;
-    margin-top: 12px;
+    margin-top: var(--space-6);
 }
 .compare-legend {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin: 8px 0 0;
-    line-height: 1.4;
+    margin: var(--space-4) 0 0;
+    line-height: var(--leading-compact);
 }
 .compare-missing {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin: 10px 0 0;
-    line-height: 1.4;
+    margin: var(--space-5) 0 0;
+    line-height: var(--leading-compact);
 }
 
 .metrics-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
+    gap: var(--space-6);
 }
 .metric-card {
     background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 18px;
+    border: var(--border-default);
+    border-radius: var(--radius-card);
+    padding: var(--card-padding);
 }
 .metric-card .label {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-uppercase);
 }
 .metric-card .value {
-    font-size: 26px;
-    font-weight: 700;
-    margin-top: 6px;
+    font-size: var(--font-size-metric);
+    font-weight: var(--weight-bold);
+    margin-top: var(--space-3);
     color: var(--text);
 }
 .metric-card .value.value-good {
-    color: var(--ok);
+    color: var(--success-text);
 }
 .metric-card .value.value-critical {
     color: var(--danger);
 }
 .metric-card .desc {
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
     color: var(--text-muted);
-    margin-top: 8px;
-    line-height: 1.4;
+    margin-top: var(--space-4);
+    line-height: var(--leading-compact);
 }
 .metric-card .formula {
-    margin-top: 10px;
+    margin-top: var(--space-5);
 }
 .metric-card .formula summary {
     cursor: pointer;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--font-size-fine);
+    font-weight: var(--weight-semibold);
     color: var(--accent);
     user-select: none;
 }
 .metric-card .formula-text {
-    margin-top: 6px;
-    padding: 8px 10px;
+    margin-top: var(--space-3);
+    padding: var(--space-4) var(--space-5);
     background: var(--bg-sunken);
-    border-radius: 6px;
-    font-size: 11.5px;
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-caption);
     color: var(--text);
-    line-height: 1.5;
+    line-height: var(--leading-body);
 }
 .metric-card .formula-legend {
-    margin-top: 6px;
-    font-size: 11px;
+    margin-top: var(--space-3);
+    font-size: var(--font-size-fine);
     color: var(--text-muted);
-    line-height: 1.4;
+    line-height: var(--leading-compact);
 }
 
 #warnings {
     display: none;
-    background: var(--del-bg);
-    color: var(--del-text);
-    padding: 8px 16px;
-    font-size: 12.5px;
-    border-bottom: 1px solid var(--border);
+    background: var(--error-bg);
+    color: var(--error-text);
+    padding: var(--space-4) var(--space-8);
+    font-size: var(--font-size-compact);
+    border-bottom: var(--border-default);
     max-height: 120px;
     overflow-y: auto;
 }
