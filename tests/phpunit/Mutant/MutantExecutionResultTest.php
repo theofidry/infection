@@ -48,6 +48,17 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(MutantExecutionResult::class)]
 final class MutantExecutionResultTest extends TestCase
 {
+    public function test_it_preserves_matching_patterns_without_starting_an_attempt(): void
+    {
+        $mutant = MutantBuilder::withCompleteTestData()->build();
+        $result = MutantExecutionResult::createFromIgnoredMutant($mutant, ['Assert::.*']);
+
+        $this->assertSame(DetectionStatus::IGNORED, $result->getDetectionStatus());
+        $this->assertSame(['Assert::.*'], $result->ignorePatterns);
+        $this->assertSame($mutant->getTests(), $result->getTests());
+        $this->assertSame([], $result->getEvaluationHistory());
+    }
+
     public function test_it_retains_attempt_evidence_without_forcing_deferred_values(): void
     {
         $fakeDeferred = $this->createFakeDeferred();

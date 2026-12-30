@@ -39,18 +39,13 @@ use function array_flip;
 use function array_key_exists;
 use function array_unique;
 use function array_values;
-use function explode;
-use Generator;
 use Infection\Logger\MutationGeneration\MutationGenerationDiagnosticLogger;
 use Infection\Mutator\ProfileList;
+use Infection\PhpParser\IgnoreAnnotation;
 use Override;
-use PhpParser\Comment;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
-use function Pipeline\take;
-use function Safe\preg_match_all;
 use function sprintf;
-use function trim;
 
 /**
  * Attaches mutator exclusions from comments to the annotated node and its descendants.
@@ -63,7 +58,7 @@ final class ExcludeIgnoredMutatorsVisitor extends NodeVisitorAbstract
 {
     public const string IGNORED_MUTATORS = 'ignoredMutators';
 
-    private const string IGNORE_ANNOTATION_PATTERN = '/@infection-ignore(?=[ \t\r\n]|\*\/|$)[ \t]*([^\r\n]*?)(?=\*\/|[\r\n]|$)/';
+    private const string ANNOTATIONS = 'ignoreAnnotations';
 
     /**
      * @var array<string, mixed>
@@ -77,6 +72,7 @@ final class ExcludeIgnoredMutatorsVisitor extends NodeVisitorAbstract
         private readonly MutationGenerationDiagnosticLogger $logger,
         private readonly string $filePath,
         array $knownMutatorNames,
+        private readonly bool $withIgnored = false,
     ) {
         $this->knownMutatorNamesByKey = array_flip($knownMutatorNames);
     }
@@ -84,16 +80,48 @@ final class ExcludeIgnoredMutatorsVisitor extends NodeVisitorAbstract
     #[Override]
     public function enterNode(Node $node): null
     {
-        $annotatedMutators = $this->findIgnoredMutators($node);
+        $parent = ParentConnector::findParent($node);
 
-        $this->warnAboutUnknownMutators($node, $annotatedMutators);
+        /** @var list<IgnoreAnnotation> $annotations */
+        $annotations = $parent?->getAttribute(self::ANNOTATIONS, []) ?? [];
+        $names = [];
 
-        $inheritedMutators = self::getInheritedIgnoredMutators($node);
+        foreach ($node->getComments() as $comment) {
+            foreach (IgnoreAnnotation::inComment($comment, $this->filePath, $this->logger) as $annotation) {
+                if ($annotation->mutators === []) {
+                    $this->logger->warning(
+                        sprintf(
+                            'No mutator names in @infection-ignore at %s:%d.',
+                            $this->filePath,
+                            $node->getStartLine(),
+                        ),
+                    );
+
+                    continue;
+                }
+
+                $names = [...$names, ...($annotation->mutators ?? [])];
+
+                if ($this->withIgnored) {
+                    $annotations[] = $annotation;
+                }
+            }
+        }
+
+        $this->warnAboutUnknownMutators($node, $names);
+
+        if ($annotations !== []) {
+            $node->setAttribute(self::ANNOTATIONS, $annotations);
+
+            return null;
+        }
+
+        $inheritedMutators = $parent === null ? [] : self::getIgnoredMutators($parent);
 
         $ignoredMutators = array_values(
             array_unique([
                 ...$inheritedMutators,
-                ...$annotatedMutators,
+                ...$names,
             ]),
         );
 
@@ -113,78 +141,22 @@ final class ExcludeIgnoredMutatorsVisitor extends NodeVisitorAbstract
     }
 
     /**
-     * @return list<string>
+     * @return list<IgnoreAnnotation>
      */
-    private function findIgnoredMutators(Node $node): array
+    public static function getApplicableAnnotations(Node $node, string $mutator): array
     {
-        $comments = $node->getComments();
+        /** @var list<IgnoreAnnotation> $annotations */
+        $annotations = $node->getAttribute(self::ANNOTATIONS, []);
 
-        if ($comments === []) {
-            // False positive: this mutation affects performance without changing behaviour.
-            // @infection-ignore ReturnRemoval
-            return [];
+        $applicable = [];
+
+        foreach ($annotations as $annotation) {
+            if ($annotation->appliesTo($mutator)) {
+                $applicable[] = $annotation;
+            }
         }
 
-        return take($comments)
-            ->map(self::findAnnotationsInComment(...))
-            ->map(fn (string $names): Generator => $this->parseMutatorNames($node, $names))
-            ->toList()
-        ;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function getInheritedIgnoredMutators(Node $node): array
-    {
-        $parent = ParentConnector::findParent($node);
-
-        if ($parent === null) {
-            return [];
-        }
-
-        return self::getIgnoredMutators($parent);
-    }
-
-    /**
-     * @return Generator<int, string>
-     */
-    private static function findAnnotationsInComment(Comment $comment): Generator
-    {
-        $matches = [];
-
-        preg_match_all(
-            self::IGNORE_ANNOTATION_PATTERN,
-            $comment->getText(),
-            $matches,
-        );
-
-        /** @var array{list<string>, list<string>} $matches */
-        yield from $matches[1];
-    }
-
-    /**
-     * @return Generator<int, string>
-     */
-    private function parseMutatorNames(Node $node, string $names): Generator
-    {
-        $mutatorNames = take(explode(',', $names))
-            ->cast(trim(...))
-            ->filter(static fn (string $name): bool => $name !== '')
-            ->toList()
-        ;
-
-        if ($mutatorNames === []) {
-            $this->logger->warning(
-                sprintf(
-                    'No mutator names in @infection-ignore at %s:%d.',
-                    $this->filePath,
-                    $node->getStartLine(),
-                ),
-            );
-        }
-
-        yield from $mutatorNames;
+        return $applicable;
     }
 
     /**

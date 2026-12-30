@@ -13,6 +13,9 @@
     "mutators": {
         "MatchArmRemoval": true
     },
+    "logs": {
+        "mutatorPerformance": "../../../../var/mutator-evaluation/control/match-arm-removal.jsonl"
+    },
     "timeout": 10,
     "minMsi": 100
 }

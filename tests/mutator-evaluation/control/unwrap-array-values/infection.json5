@@ -12,6 +12,9 @@
     "mutators": {
         "UnwrapArrayValues": true
     },
+    "logs": {
+        "mutatorPerformance": "../../../../var/mutator-evaluation/control/unwrap-array-values.jsonl"
+    },
     "timeout": 10,
     "minMsi": 100
 }

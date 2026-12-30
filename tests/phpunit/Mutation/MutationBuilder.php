@@ -35,9 +35,11 @@ declare(strict_types=1);
 
 namespace Infection\Tests\Mutation;
 
+use function array_values;
 use Infection\AbstractTestFramework\Coverage\TestLocation;
 use Infection\Mutation\Mutation;
 use Infection\Mutator\Loop\For_;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\PhpParser\MutatedNode;
 use Infection\Testing\MutatorName;
 use PhpParser\Node;
@@ -54,6 +56,7 @@ final class MutationBuilder
      * @param array<string, string|int|float> $attributes
      * @param TestLocation[] $tests
      * @param Token[] $originalFileTokens
+     * @param list<IgnoreAnnotation> $ignoreAnnotations
      */
     private function __construct(
         private ?string $hash,
@@ -68,6 +71,7 @@ final class MutationBuilder
         private array $tests,
         private array $originalFileTokens,
         private string $originalFileContent,
+        private array $ignoreAnnotations = [],
     ) {
     }
 
@@ -86,6 +90,7 @@ final class MutationBuilder
             $mutation->getAllTests(),
             $mutation->getOriginalFileTokens(),
             $mutation->getOriginalFileContent(),
+            $mutation->ignoreAnnotations,
         );
     }
 
@@ -281,6 +286,14 @@ final class MutationBuilder
         return $clone;
     }
 
+    public function withIgnoreAnnotations(IgnoreAnnotation ...$annotations): self
+    {
+        $clone = clone $this;
+        $clone->ignoreAnnotations = array_values($annotations);
+
+        return $clone;
+    }
+
     public function build(): Mutation
     {
         $mutation = new Mutation(
@@ -295,6 +308,7 @@ final class MutationBuilder
             $this->tests,
             $this->originalFileTokens,
             $this->originalFileContent,
+            $this->ignoreAnnotations,
         );
 
         if ($this->hash !== null) {

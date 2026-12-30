@@ -69,8 +69,7 @@ final readonly class RecipientExport
     /**
      * @return list<string>
      *
-     * @infection-ignore UnwrapArrayValues
-     * Reason EQUIVALENT: array_keys() already returns a list.
+     * @infection-ignore UnwrapArrayValues [EQUIVALENT] (array_keys() already returns a list.)
      */
     public function names(): array
     {

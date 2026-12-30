@@ -39,10 +39,14 @@ use function in_array;
 use Infection\AbstractTestFramework\Coverage\TestLocation;
 use Infection\Metrics\ResultsCollector;
 use Infection\Mutant\DetectionStatus;
+use Infection\Mutant\MutantExecutionResult;
 use Infection\Mutator\Loop\For_;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\Process\MutantProcess;
 use Infection\Report\MutatorPerformance\MutatorPerformanceJsonLinesDataProducer;
+use Infection\Tests\Mutant\MutantBuilder;
 use Infection\Tests\Mutant\MutantExecutionResultBuilder;
+use Infection\Tests\Mutation\MutationBuilder;
 use function iterator_to_array;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -138,6 +142,68 @@ final class MutatorPerformanceJsonLinesDataProducerTest extends TestCase
             $notCoveredRecord['tests'],
         );
         $this->assertSame('run-1', $notCoveredRecord['runId']);
+    }
+
+    public function test_it_reports_the_sources_of_an_ignored_mutation(): void
+    {
+        $mutation = MutationBuilder::withMinimalTestData()
+            ->withIgnoreAnnotations(
+                new IgnoreAnnotation(null, 2, null, 'Legacy explanation.'),
+                new IgnoreAnnotation(['For_'], 8, 'TIMEOUT', null),
+            )
+            ->withTests([new TestLocation('Test::test_it', null, null)])
+            ->build()
+        ;
+        $mutant = MutantBuilder::withMinimalTestData()->withMutation($mutation)->build();
+        $collector = new ResultsCollector();
+        $collector->collect(MutantExecutionResult::createFromIgnoredMutant($mutant, ['Assert::.*', '.*integer.*']));
+
+        $lines = iterator_to_array(
+            (new MutatorPerformanceJsonLinesDataProducer($collector, 'run-1'))->produce(),
+        );
+        $this->assertCount(1, $lines);
+
+        /** @var array<string, mixed> $record */
+        $record = json_decode($lines[0], true);
+
+        $this->assertSame('ignored', $record['detectionStatus']);
+        $this->assertNull($record['decisiveProcess']);
+        $this->assertSame(
+            [['method' => 'Test::test_it', 'file' => null, 'executionTimeSeconds' => null]],
+            $record['tests'],
+        );
+        $this->assertSame(
+            [
+                ['source' => '@infection-ignore-all', 'line' => 2, 'reasonCode' => null, 'explanation' => 'Legacy explanation.'],
+                ['source' => '@infection-ignore', 'line' => 8, 'reasonCode' => 'TIMEOUT', 'explanation' => null],
+                ['source' => 'ignoreSourceCodeByRegex', 'pattern' => 'Assert::.*'],
+                ['source' => 'ignoreSourceCodeByRegex', 'pattern' => '.*integer.*'],
+            ],
+            $record['exclusions'],
+        );
+    }
+
+    public function test_it_reports_an_annotation_without_a_matching_pattern(): void
+    {
+        $mutation = MutationBuilder::withMinimalTestData()
+            ->withIgnoreAnnotations(new IgnoreAnnotation(null, 3, null, null))
+            ->build()
+        ;
+        $mutant = MutantBuilder::withMinimalTestData()->withMutation($mutation)->build();
+        $collector = new ResultsCollector();
+        $collector->collect(MutantExecutionResult::createFromIgnoredMutant($mutant));
+
+        $lines = iterator_to_array(
+            (new MutatorPerformanceJsonLinesDataProducer($collector, 'run-1'))->produce(),
+        );
+
+        /** @var array<string, mixed> $record */
+        $record = json_decode($lines[0], true);
+
+        $this->assertSame(
+            [['source' => '@infection-ignore-all', 'line' => 3, 'reasonCode' => null, 'explanation' => null]],
+            $record['exclusions'],
+        );
     }
 
     #[DataProvider('detectionStatusProvider')]

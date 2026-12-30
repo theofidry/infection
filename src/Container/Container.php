@@ -213,6 +213,8 @@ final class Container extends DIContainer
 
     public const bool DEFAULT_DEBUG = false;
 
+    public const bool DEFAULT_WITH_IGNORED = false;
+
     public const bool DEFAULT_WITH_UNCOVERED = false;
 
     public const DEFAULT_FORMATTER_NAME = MutationAnalysisLoggerName::DOT;
@@ -481,6 +483,7 @@ final class Container extends DIContainer
                 $container->getMutationGenerationDiagnosticLogger(),
                 array_keys($container->getConfiguration()->mutators),
                 $container->getConfiguration()->sourceFilter->symbolSelectors,
+                $container->getConfiguration()->withIgnored,
             ),
             FileReporterFactory::class => static function (self $container): FileReporterFactory {
                 $config = $container->getConfiguration();
@@ -625,6 +628,7 @@ final class Container extends DIContainer
                     $configuration->processTimeout,
                     $configuration->ignoreSourceCodeMutatorsMap,
                     $configuration->mutantIds,
+                    $configuration->withIgnored,
                 );
             },
             MemoizedComposerExecutableFinder::class => static fn (): ComposerExecutableFinder => new MemoizedComposerExecutableFinder(new ConcreteComposerExecutableFinder()),
@@ -724,6 +728,7 @@ final class Container extends DIContainer
         string $logVerbosity = self::DEFAULT_LOG_VERBOSITY,
         bool $debug = self::DEFAULT_DEBUG,
         bool $withUncovered = self::DEFAULT_WITH_UNCOVERED,
+        bool $withIgnored = self::DEFAULT_WITH_IGNORED,
         MutationAnalysisLoggerName $loggerName = self::DEFAULT_FORMATTER_NAME,
         bool $noProgress = self::DEFAULT_NO_PROGRESS,
         bool $forceProgress = self::DEFAULT_FORCE_PROGRESS,
@@ -837,6 +842,7 @@ final class Container extends DIContainer
                 projectDirectory: $projectDirectory,
                 staticAnalysisTool: $staticAnalysisTool,
                 mutantIds: $mutantIds,
+                withIgnored: $withIgnored,
             ),
         );
 

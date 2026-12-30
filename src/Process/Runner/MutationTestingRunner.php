@@ -35,7 +35,6 @@ declare(strict_types=1);
 
 namespace Infection\Process\Runner;
 
-use function array_key_exists;
 use function in_array;
 use Infection\Differ\DiffSourceCodeMatcher;
 use Infection\Event\EventDispatcher\EventDispatcher;
@@ -74,6 +73,7 @@ class MutationTestingRunner
         private readonly float $timeout,
         private readonly array $ignoreSourceCodeMutatorsMap,
         private readonly array $mutantIds = [],
+        private readonly bool $withIgnored = false,
     ) {
     }
 
@@ -92,7 +92,7 @@ class MutationTestingRunner
             // as the latter does not dispatch any finished event.
             ->tap($this->emitEvaluationStarted(...))
             ->cast($this->mutationToMutant(...))
-            ->filter($this->ignoredByRegex(...))
+            ->filter($this->shouldEvaluate(...))
             ->filter($this->uncoveredByTest(...))
             ->filter($this->takingTooLong(...))
             ->tap($this->materializeMutant(...))
@@ -128,27 +128,30 @@ class MutationTestingRunner
         return in_array($mutation->getHash(), $this->mutantIds, true);
     }
 
-    private function ignoredByRegex(Mutant $mutant): bool
+    private function shouldEvaluate(Mutant $mutant): bool
     {
-        $mutatorName = $mutant->getMutation()->getMutatorName();
+        $mutation = $mutant->getMutation();
+        $patterns = [];
 
-        if (!array_key_exists($mutatorName, $this->ignoreSourceCodeMutatorsMap)) {
+        foreach ($this->ignoreSourceCodeMutatorsMap[$mutation->getMutatorName()] ?? [] as $pattern) {
+            if ($this->diffSourceCodeMatcher->matches($mutant->getDiff()->get(), $pattern)) {
+                $patterns[] = $pattern;
+
+                if (!$this->withIgnored) {
+                    break;
+                }
+            }
+        }
+
+        if ($mutation->ignoreAnnotations === [] && $patterns === []) {
             return true;
         }
 
-        foreach ($this->ignoreSourceCodeMutatorsMap[$mutatorName] as $sourceCodeRegex) {
-            if (!$this->diffSourceCodeMatcher->matches($mutant->getDiff()->get(), $sourceCodeRegex)) {
-                continue;
-            }
+        $this->eventDispatcher->dispatch(new MutantProcessWasFinished(
+            MutantExecutionResult::createFromIgnoredMutant($mutant, $this->withIgnored ? $patterns : []),
+        ));
 
-            $this->eventDispatcher->dispatch(new MutantProcessWasFinished(
-                MutantExecutionResult::createFromIgnoredMutant($mutant),
-            ));
-
-            return false;
-        }
-
-        return true;
+        return false;
     }
 
     private function uncoveredByTest(Mutant $mutant): bool

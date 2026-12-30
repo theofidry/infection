@@ -58,11 +58,11 @@ services:
       - .:/opt/infection
 
   mutator-performance-review:
-    build:
-      context: .
-      dockerfile: devTools/mutator-performance-review/Dockerfile
+    build: ./devTools/mutator-performance-review
     volumes:
-      - .:/opt/infection
+      - ./devTools/mutator-performance-review/src:/opt/infection/devTools/mutator-performance-review/src:ro
+      - ./devTools/mutator-performance-review/index.html:/opt/infection/devTools/mutator-performance-review/index.html:ro
+      - ./var:/opt/infection/var
     ports:
       - '8000:8000'
     environment:

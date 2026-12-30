@@ -143,12 +143,10 @@ Run `make mutator-performance-review` to start the [review app](../devTools/muta
 with Docker Compose. Reviewers can inspect diffs and process output, classify mutations and compare metrics
 across mutators.
 
-- **Client computes, server persists.** The Deno server is a thin, mostly logic-free layer: it serves the static
-  client assets and exposes `GET /api/report` and `GET`/`POST /api/reviews`, reading and writing the report and
-  reviews files on disk directly — no manual export/import step. All parsing, indexing, and metrics computation
-  happens in the browser, in TypeScript modules (`src/shared/`) shared with the test suite and unit-tested with
-  `deno test` (no framework; it ships with Deno). This keeps the one thing that must stay correct — the math — in
-  a single tested place, and keeps the server small enough that it barely needs tests of its own.
+- **Client computes, server persists.** Vite serves the browser application. Hono handles
+  `GET /api/report` and `GET` and `POST /api/reviews` on Node.js. The browser parses the report,
+  indexes mutations and computes metrics using the TypeScript modules in `src/shared/`.
+  Vitest covers these modules and the API routes.
 - **Reviews are a JSON object, not a JSONL log — unlike the report.** The report is append-only because a repeated
   execution of the same mutation is legitimate additional evidence (see "Sampling and Repeated Measurements"
   above); a review is not — reclassifying a mutation replaces the prior classification, it doesn't add a second
@@ -168,23 +166,9 @@ across mutators.
   Each record carries the reviewer's name, so
   independent reviews from different reviewers can still be joined and compared downstream by `mutationId` and
   `reviewer` — the tool itself does not merge them, and there is no `Assignments` mechanism yet.
-- **Docker Compose, the first long-running service in this repo.** Every existing `docker-compose.yml` service
-  (`php83`, `php84`, `php85`, `zizmor`) is invoked with `docker compose run --rm` for one-shot commands; none of
-  them stay up. `mutator-performance-review` is the first meant to be started with `docker compose up` and left
-  running while a reviewer works in the browser. It mounts the whole repo (`.:/opt/infection`), matching every
-  other service, so it resolves `var/mutator-performance.jsonl` the same way the rest of the tooling does. Because
-  that bind mount shadows anything copied in at image-build time, the client TypeScript is bundled (via `esbuild`)
-  against the live mounted source rather than once when the image is built — see the next decision for what that
-  buys beyond just avoiding a rebuild.
-- **Hot reload, not just a live-mounted source.** A rebuild-on-restart alone still meant editing a file, restarting
-  the container, and manually refreshing the browser. Instead, the server watches `src/client` and `src/shared`
-  (via esbuild's own watch API, which follows the whole module graph so editing a shared module the client imports
-  is covered too, not just `app.ts` itself) and `public/index.html`/`public/app.css` directly, rebuilds
-  `public/app.js` on every change, and pushes a reload to any open tab over a `GET /api/reload-events`
-  Server-Sent-Events stream — plain `EventSource` on the client, no added dependency. The client also reloads if
-  the SSE connection drops and later reconnects, which covers the case hot-reloading the client bundle alone can't:
-  the server process itself restarting (e.g. after a `Dockerfile` or `server.ts` change forces a full
-  `docker compose up --build`).
+- **Live editing with Docker Compose.** The image installs the locked npm dependencies. Compose
+  mounts `src/` and `index.html` read-only and `var/` for report and review data. Vite watches
+  the client and shared modules and updates open tabs when they change.
 - **Per-mutator views.** The Metrics and Compare tabs both use `filterByMutator()` to select mutations
   and `computeMetrics()` to apply the same formulas to each mutator and to the full report.
 - **The non-actionable subcategories share the actionability denominator.** The current tool charts
@@ -251,32 +235,42 @@ Record a dispute about an exclusion separately so it can be inspected without ch
 
 ### Reporting Ignored Mutations
 
-Today, `@infection-ignore` suppresses the named mutators during generation and `@infection-ignore-all`
-makes the annotated node and its descendants ineligible. Neither produces a report entry for the mutations
-it suppresses. By contrast, a source-code ignore pattern matches a diff after generation, so the report
-already contains an `ignored` result for that mutation.
+By default, `@infection-ignore` suppresses the named mutators and `@infection-ignore-all` suppresses
+all mutations on the annotated node and its descendants. Use `--with-ignored` to generate these mutations
+and record them as `ignored`. All other generation filters still apply. Add `--with-uncovered` to include
+uncovered locations. If both exclusions apply, the status is `ignored`.
 
-The [standard study](mutator-evaluation-methodology.md#study-populations) requires two additions to Infection.
+Both annotations accept an optional reason code and an optional parenthesised explanation on the same line.
 
-1. Allow an optional machine-readable reason code and an optional explanation on ignore annotations.
-   Existing annotations remain valid. Projects can define their own codes. The study requires a code for
-   each exclusion introduced when preparing a control, for example to distinguish a false positive from an
-   unavoidable timeout.
-2. Add `--with-ignored` to generate the mutations that either annotation would suppress. Preserve the
-   selected mutators and all other generation filters. Use `--with-uncovered` alongside it to include
-   locations without covering tests. Without `--with-ignored`, keep the current generation behaviour.
+```php
+// @infection-ignore Plus, Minus (The operand is always zero.)
+// @infection-ignore-all [TIMEOUT]
+// @infection-ignore UnwrapArrayValues [EQUIVALENT] (array_keys() already returns a list.)
+```
 
-With the option enabled, emit one record per generated mutation per run. For each ignored mutation,
-include its usual ID, source location and diff, the `ignored` status and the location of each applicable
-annotation with its code and explanation if supplied. Distinguish annotation exclusions from diff matches.
-Keep coverage information available even when the status is `ignored`. Do not materialise the mutant on disk
-or invoke an evaluator. The attempt history is empty and `decisiveProcess` is null.
+The study uses five case-sensitive codes. Use `EQUIVALENT` for unchanged observable behaviour,
+`IRRELEVANT` for a change that tests no meaningful requirement, `UNTESTABLE` for an unrealistic test,
+and `TIMEOUT` or `ERROR` for unavoidable evaluation failures. Every exclusion added to a control needs
+a code. Infection warns about unknown codes and malformed metadata and preserves identifiable exclusions.
+Existing free text after `@infection-ignore-all` remains valid.
 
-For example, one annotation on a method might suppress three mutations in its body. The report must show
-three diffs linked to that annotation. The agent can dispute one exclusion while agreeing with the other
-two. Show the developer's justification alongside each review, retain any human override and summarise
-ignored mutations by reason, including those with no recorded reason. Count each mutation once even when
-several annotations apply.
+With `--with-ignored`, the JSONL report adds an `exclusions` list to each ignored observation. Annotation
+lines refer to the mutation's source file. Each annotation contributes its own entry, including enclosing
+annotations. The list also includes every matching source-code pattern. For example, two exclusions
+can apply to one mutation.
+
+```json
+{
+    "exclusions": [
+        {"source": "@infection-ignore", "line": 12, "reasonCode": "EQUIVALENT", "explanation": null},
+        {"source": "ignoreSourceCodeByRegex", "pattern": "return array_values.*"}
+    ]
+}
+```
+
+Each mutation appears once per run with its usual ID, diff and covering tests. Infection skips writing
+the mutant to disk and running an evaluator. The attempt history is empty and `decisiveProcess` is null.
+Without the flag, a matching source-code pattern still produces an ignored observation as before.
 
 ### Isolating Mutators and Evaluators
 
@@ -321,8 +315,8 @@ The initial report leaves gaps in the evidence needed for the
    approximating them.
 7. Add missing instrumentation incrementally: matched original-code baseline runs, mutation-generation time and
    memory, mutant and baseline peak resident memory, and identifiers needed to match repeated observations.
-8. Add [reason codes and `--with-ignored`](#reporting-ignored-mutations) and expose the exclusions in the
-   JSONL report and review tool. Verify that ignored mutations produce records without evaluation attempts.
+8. Show [exclusions](#reporting-ignored-mutations) in the review tool, allow disputes and summarise ignored
+   mutations by reason, including those without a code.
 9. Exercise the complete workflow on a convenient Infection subset and refine the record format, review interface,
    validation, and review process as practical problems emerge. Stabilise the protocol and report format only before a
    real corpus study needs reproducible results.

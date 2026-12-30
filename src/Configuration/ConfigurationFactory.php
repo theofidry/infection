@@ -152,6 +152,7 @@ final readonly class ConfigurationFactory
         ?string $projectDirectory,
         ?string $staticAnalysisTool,
         array $mutantIds,
+        bool $withIgnored = false,
     ): Configuration {
         $configDir = dirname($schema->pathname);
 
@@ -236,6 +237,7 @@ final readonly class ConfigurationFactory
                 $configDir,
                 $namespacedTmpDir,
             ),
+            withIgnored: $withIgnored,
         );
     }
 

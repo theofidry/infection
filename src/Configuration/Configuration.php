@@ -110,6 +110,7 @@ final readonly class Configuration
         public array $mutantIds,
         public string $configurationPathname,
         public string $debugTestFrameworkLogFile,
+        public bool $withIgnored = false,
     ) {
         Assert::nullOrGreaterThanEq($processTimeout, 0);
         Assert::allIsInstanceOf($mutators, Mutator::class);

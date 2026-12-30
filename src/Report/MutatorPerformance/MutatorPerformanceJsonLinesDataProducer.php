@@ -41,6 +41,7 @@ use Infection\AbstractTestFramework\Coverage\TestLocation;
 use Infection\Framework\Str;
 use Infection\Metrics\ResultsCollector;
 use Infection\Mutant\MutantExecutionResult;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\Report\Framework\DataProducer;
 use Override;
 use function Safe\json_encode;
@@ -102,6 +103,38 @@ final readonly class MutatorPerformanceJsonLinesDataProducer implements DataProd
             ),
             'detectionStatus' => $executionResult->getDetectionStatus()->value,
             'decisiveProcess' => self::normalizeDecisiveProcess($executionResult),
+            ...self::normalizeExclusions($executionResult),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function normalizeExclusions(MutantExecutionResult $result): array
+    {
+        if ($result->ignoreAnnotations === [] && $result->ignorePatterns === []) {
+            return [];
+        }
+
+        return [
+            'exclusions' => [
+                ...array_map(
+                    static fn (IgnoreAnnotation $annotation): array => [
+                        'source' => $annotation->mutators === null ? '@infection-ignore-all' : '@infection-ignore',
+                        'line' => $annotation->line,
+                        'reasonCode' => $annotation->reasonCode,
+                        'explanation' => $annotation->explanation === null ? null : self::normalizeText($annotation->explanation),
+                    ],
+                    $result->ignoreAnnotations,
+                ),
+                ...array_map(
+                    static fn (string $pattern): array => [
+                        'source' => 'ignoreSourceCodeByRegex',
+                        'pattern' => $pattern,
+                    ],
+                    $result->ignorePatterns,
+                ),
+            ],
         ];
     }
 

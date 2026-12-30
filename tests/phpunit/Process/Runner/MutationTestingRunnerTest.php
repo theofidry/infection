@@ -52,6 +52,7 @@ use Infection\Mutant\MutantExecutionResult;
 use Infection\Mutant\MutantFactory;
 use Infection\Mutation\Mutation;
 use Infection\Mutator\Loop\For_;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\PhpParser\MutatedNode;
 use Infection\Process\DryRunProcess;
 use Infection\Process\MutantProcess;
@@ -66,6 +67,7 @@ use Infection\Testing\TestFramework\Debug\FixedMutantProcessDetectionStatusResol
 use Infection\Tests\Fixtures\Event\EventDispatcherCollector;
 use Infection\Tests\Mutant\MutantBuilder;
 use Infection\Tests\Mutant\MutantExecutionResultBuilder;
+use Infection\Tests\Mutation\MutationBuilder;
 use Infection\Tests\WithConsecutive;
 use Override;
 use PhpParser\Node;
@@ -562,6 +564,48 @@ final class MutationTestingRunnerTest extends TestCase
         );
     }
 
+    public function test_it_reports_all_exclusions_before_checking_coverage_or_writing_files(): void
+    {
+        $annotation = new IgnoreAnnotation(null, 9, 'ERROR', 'Not executable.');
+        $mutation = MutationBuilder::withMinimalTestData()
+            ->withIgnoreAnnotations($annotation)
+            ->build()
+        ;
+        $mutant = MutantBuilder::withMinimalTestData()
+            ->withMutation($mutation)
+            ->withDiff('- Assert::integer(1)')
+            ->build()
+        ;
+        $this->mutantFactoryMock->method('create')->willReturn($mutant);
+        $this->fileSystemMock->expects($this->never())->method('dumpFile');
+        $this->testFrameworkMock->expects($this->never())->method('test');
+        $this->processRunnerMock->expects($this->once())->method('run')->with($this->emptyIterable());
+
+        $runner = new MutationTestingRunner(
+            $this->testFrameworkMock,
+            $this->mutantFactoryMock,
+            $this->processRunnerMock,
+            $this->eventDispatcher,
+            $this->fileSystemMock,
+            new DiffSourceCodeMatcher(),
+            true,
+            self::TIMEOUT,
+            ['For_' => ['Assert::.*', 'unrelated', '.*integer.*']],
+            withIgnored: true,
+        );
+
+        $runner->run([$mutation]);
+
+        $events = $this->eventDispatcher->getEvents();
+        $this->assertCount(4, $events);
+        $this->assertInstanceOf(MutantProcessWasFinished::class, $events[2]);
+        $result = $events[2]->executionResult;
+        $this->assertSame(DetectionStatus::IGNORED, $result->getDetectionStatus());
+        $this->assertSame([$annotation], $result->ignoreAnnotations);
+        $this->assertSame(['Assert::.*', '.*integer.*'], $result->ignorePatterns);
+        $this->assertSame([], $result->getEvaluationHistory());
+    }
+
     public function test_it_does_not_create_processes_when_code_is_ignored_by_regex(): void
     {
         $mutations = new ArrayIterator([
@@ -600,17 +644,24 @@ final class MutationTestingRunnerTest extends TestCase
             ->with($this->emptyIterable())
         ;
 
+        $this->diffSourceCodeMatcher
+            ->expects($this->once())
+            ->method('matches')
+            ->with('- Assert::integer(1)', 'Assert::.*')
+            ->willReturn(true)
+        ;
+
         $this->runner = new MutationTestingRunner(
             $this->testFrameworkMock,
             $this->mutantFactoryMock,
             $this->processRunnerMock,
             $this->eventDispatcher,
             $this->fileSystemMock,
-            new DiffSourceCodeMatcher(),
+            $this->diffSourceCodeMatcher,
             true,
             100.0,
             [
-                'For_' => ['Assert::.*'],
+                'For_' => ['Assert::.*', '.*integer.*'],
             ],
         );
 
@@ -620,7 +671,7 @@ final class MutationTestingRunnerTest extends TestCase
             [
                 new MutationTestingWasStarted(0, $this->processRunnerMock),
                 new MutationEvaluationWasStarted($mutation0),
-                new MutantProcessWasFinished(MutantExecutionResult::createFromNonCoveredMutant($mutant)),
+                new MutantProcessWasFinished(MutantExecutionResult::createFromIgnoredMutant($mutant)),
                 new MutationTestingWasFinished(),
             ],
             $this->eventDispatcher->getEvents(),
@@ -721,7 +772,7 @@ final class MutationTestingRunnerTest extends TestCase
             ->build()
         ;
 
-        $result = $this->invokeMethod('ignoredByRegex', $mutant);
+        $result = $this->invokeMethod('shouldEvaluate', $mutant);
 
         $this->assertTrue($result);
         $this->assertCount(0, $this->eventDispatcher->getEvents());

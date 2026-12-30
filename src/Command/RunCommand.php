@@ -114,6 +114,8 @@ final class RunCommand extends BaseCommand
 
     private const string OPTION_STATIC_ANALYSIS_TOOL_OPTIONS = 'static-analysis-tool-options';
 
+    private const string OPTION_WITH_IGNORED = 'with-ignored';
+
     private const string OPTION_WITH_UNCOVERED = 'with-uncovered';
 
     private const string OPTION_NO_PROGRESS = 'no-progress';
@@ -202,6 +204,12 @@ final class RunCommand extends BaseCommand
                 InputOption::VALUE_REQUIRED,
                 'Maximum number of dots per row in the dot progress formatter (default 50). Use "max" to fill the available width.',
                 Container::DEFAULT_DOTS_PER_ROW,
+            )
+            ->addOption(
+                self::OPTION_WITH_IGNORED,
+                null,
+                InputOption::VALUE_NONE,
+                'Report mutations suppressed by ignore annotations without evaluating them.',
             )
             ->addOption(
                 self::OPTION_WITH_UNCOVERED,
@@ -479,6 +487,7 @@ final class RunCommand extends BaseCommand
             debug: DebugOption::get($io),
             // To keep in sync with Container::DEFAULT_WITH_UNCOVERED
             withUncovered: (bool) $input->getOption(self::OPTION_WITH_UNCOVERED),
+            withIgnored: $input->getOption(self::OPTION_WITH_IGNORED) === true,
             loggerName: self::getMutationAnalysisLoggerName(
                 $commandHelper,
                 (bool) $input->getOption(self::OPTION_TEAMCITY),
