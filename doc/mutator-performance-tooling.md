@@ -14,12 +14,15 @@ The following fields can be kept together with the observations or linked to the
 
 - For each **run**, record the run ID, subject and revision, PHP and Infection versions, enabled mutator,
   evaluator and its version, configuration, timeout and worker count.
-- For each **mutation**, record the mutator name, mutation ID, source location, diff and syntactic validity result.
+- For each **mutation**, record the mutator name, mutation ID, source location and diff.
+- For each **ignored mutation**, record the [source of the exclusion](#reporting-ignored-mutations)
+  and any reason the developer supplied.
 - For each **evaluation**, link the run and mutation IDs to the final detection status, total evaluation cost
   and individual attempts. Record the selected test count when applicable. Keep each attempt's outcome, wall
   time, peak resident memory and early termination information, along with matched baselines when available.
-- For each **review**, link the reviewer's classification and rationale to the distinct mutation. Retain the
-  proposed improvement and any uncertainty the reviewer recorded.
+- For each **review**, link the automated judgement and rationale to the distinct mutation, subject and
+  evaluator. Retain the proposed improvement, uncertainty, [test verification results](#actionability-reviews)
+  and any human override.
 
 The initial JSONL report supplies part of this information. The [roadmap](#roadmap) covers the remaining work.
 
@@ -80,7 +83,8 @@ schema. Complete source is recovered from the recorded revision instead of being
 One run is sufficient to validate the reporting and review workflow, but not to evaluate mutators. A corpus study has
 two distinct sampling concerns:
 
-- Validity checks and actionability reviews each count distinct mutations.
+- The syntactic validity rate counts distinct evaluated mutations. A `syntax error` in any run counts once
+  against the mutation. The actionability review can also include mutations that were never evaluated.
 - Repeated executions provide observations of the same mutations to measure stability and performance.
 
 Repeated executions do not increase the number of mutations reviewed. For example, 100 mutations evaluated five
@@ -93,10 +97,9 @@ frequency. Timing comparisons likewise need repeated mutant executions and match
 repetitions per mutation before aggregating mutations per project, so frequently repeated mutations and large projects
 do not receive accidental extra weight.
 
-A practical study therefore starts with one complete run to establish the mutation population, randomly samples unique
-mutations for human review, and separately selects mutations for repeated execution. The appropriate absolute sample
-sizes and coverage across projects matter more than a single sampling percentage. They should be fixed in the study
-protocol after the small tooling trial exposes the cost and variance of each measurement.
+Aggregate the repeated observations for each subject and evaluator before automated review. Use the
+pilot to measure the cost of reviewing distinct mutations, including the cost of running proposed tests.
+Fix any sampling decisions in the study protocol before the main study.
 
 ### Report Architecture
 
@@ -200,13 +203,10 @@ used on a real corpus:
   (`filterByMutator()`), so a per-mutator figure is by construction the same formula over a smaller population. This
   is the same reason the tool was rebuilt out of the workbook in the first place: a second implementation of a
   statistic drifts out of sync silently.
-- **The non-actionable subcategories share Actionability's denominator.** `doc/mutator-evaluation-methodology.md` reports the
-  subcategories — equivalent, redundant, irrelevant or arid — alongside the actionability rate, because each points
-  somewhere different: at the mutator's guards, at its overlap with another mutator, or at the transformation itself.
-  Each is charted as a share of *classified* mutations rather than of non-actionable ones, so the four review rates
-  partition the classified population and sum to 100%; a subcategory does not otherwise look more dominant simply
-  because the mutator produced few non-actionable mutations at all. The three cards are generated from
-  `NON_ACTIONABLE_CLASSIFICATIONS`, so a change to the classification list reaches the metric and the charts together.
+- **The non-actionable subcategories share the actionability denominator.** The current tool charts
+  equivalent, redundant and irrelevant or arid mutations as shares of all classified mutations. The cards
+  come from `NON_ACTIONABLE_CLASSIFICATIONS`. The [classification options](#actionability-reviews) still
+  need to reflect the methodology.
 - **Comparison needs per-observation means, not totals.** Test workload and recorded runtime are sums, so a chart of
   them ranks mutators by how often each one fires — a property of the codebase under test, not of the mutator. The
   Compare tab therefore charts mean tests per evaluated observation and mean runtime per *timed* observation
@@ -245,6 +245,61 @@ tool now reports both report-wide, per mutator, and across mutators.
 
 ## Measurement Limitations
 
+### Actionability Reviews
+
+The current review interface supports manual classification. The standard study needs automated
+review that can complete without human intervention. The tooling may use one model or combine several.
+Model selection and how to combine their outputs remain open implementation decisions. Present one
+judgement per reviewed mutation for the subject and evaluator, with its evidence and an option for a
+human to override it.
+
+The tooling must [run proposed tests](mutator-evaluation-methodology.md#verifying-proposed-tests)
+without changing the measured project or its tests. Keep the test change, the code version or mutant ID
+for each execution, the command, outcome and relevant failure output. A failed bootstrap or an unrelated
+test failure cannot substantiate the proposed improvement. Show incomplete checks and their reasons.
+
+Store these executions with the review. Keep them out of the study's JSONL observations so a verification
+run cannot change the measured detection status, attempt count or timing. For example, a mutant that
+escaped in three runs still has three escapes after a new assertion detects it during review.
+
+The current review tool offers `non-actionable — redundant` when another mutation exposes the same
+testing requirement. To match the [actionability rate](mutator-evaluation-methodology.md#actionability-rate),
+replace that option with support for grouping distinct mutations under a shared proposed improvement.
+For example, three mutations that reveal one missing test contribute three actionable mutations and one
+proposed improvement. Keep a separate review for each mutation.
+
+Add the `already tested` and `ignored` non-actionable categories. Include both in the classified count.
+Record a dispute about an exclusion separately so it can be inspected without changing the rate.
+
+### Reporting Ignored Mutations
+
+Today, `@infection-ignore` suppresses the named mutators during generation and `@infection-ignore-all`
+makes the annotated node and its descendants ineligible. Neither produces a report entry for the mutations
+it suppresses. By contrast, a source-code ignore pattern matches a diff after generation, so the report
+already contains an `ignored` result for that mutation.
+
+The [standard study](mutator-evaluation-methodology.md#study-populations) requires two additions to Infection.
+
+1. Allow an optional machine-readable reason code and an optional explanation on ignore annotations.
+   Existing annotations remain valid. Projects can define their own codes. The study requires a code for
+   each exclusion introduced when preparing a control, for example to distinguish a false positive from an
+   unavoidable timeout.
+2. Add `--with-ignored` to generate the mutations that either annotation would suppress. Preserve the
+   selected mutators and all other generation filters. Use `--with-uncovered` alongside it to include
+   locations without covering tests. Without `--with-ignored`, keep the current generation behaviour.
+
+With the option enabled, emit one record per generated mutation per run. For each ignored mutation,
+include its usual ID, source location and diff, the `ignored` status and the location of each applicable
+annotation with its code and explanation if supplied. Distinguish annotation exclusions from diff matches.
+Keep coverage information available even when the status is `ignored`. Do not materialise the mutant on disk
+or invoke an evaluator. The attempt history is empty and `decisiveProcess` is null.
+
+For example, one annotation on a method might suppress three mutations in its body. The report must show
+three diffs linked to that annotation. The agent can dispute one exclusion while agreeing with the other
+two. Show the developer's justification alongside each review, retain any human override and summarise
+ignored mutations by reason, including those with no recorded reason. Count each mutation once even when
+several annotations apply.
+
 ### Isolating Mutators and Evaluators
 
 The [study design](mutator-evaluation-methodology.md#one-mutator-and-one-evaluator-per-run) requires a
@@ -261,8 +316,10 @@ running it as the sole mutant evaluator.
 The initial report leaves gaps in the evidence needed for the
 [mutator evaluation methodology](mutator-evaluation-methodology.md#limitations).
 
-- **Syntactic validity** depends on having source code to check. We still need to verify what the report
-  records when PHP-Parser cannot print a mutation.
+- The [syntactic validity rate](mutator-evaluation-methodology.md#syntactic-validity-rate) depends on the
+  evaluator's status resolver. The PHPUnit resolver can report `syntax error`. The current PHPStan and Mago
+  resolvers cannot distinguish syntax errors from other findings, so the rate is unavailable for those evaluators.
+  The review tool calculates the rate from statuses alone and cannot detect this limitation.
 - **Peak resident memory** requires process measurements for both the mutant and its matched baseline.
   The report omits these measurements. The peak memory reported by a test framework alone cannot establish
   the combined resident memory of concurrently running processes.
@@ -275,22 +332,19 @@ The initial report leaves gaps in the evidence needed for the
    selected tests, runtime, and available execution settings.
 2. Add an experimental JSONL report which emits these raw observations, including every native status. The JSONL is
    the authoritative evidence and is not edited during review.
-3. Provide a review-authoring surface for the JSONL report. The initial approach queued an XLSX workbook; the review
-   surface instead became a Deno/TypeScript app run locally with `docker compose`, described in
-   [Review and Visualisation Tooling](#review-and-visualisation-tooling) above. An `Assignments` mechanism for
-   independent review remains open.
-4. Identify a review by run ID, mutation ID, and reviewer. Record its classification, rationale, proposed improvement,
-   and uncertainty. Use validated classification values and preserve complete diffs and process output in JSONL when
-   spreadsheet cell limits require a shortened display value.
-5. Export only the human-authored review records as validated CSV or JSONL and join them with the raw observations.
-   Regenerating the workbook must not overwrite completed reviews or treat edits to generated cells as evidence.
-6. Generate preliminary category counts, actionability and unresolved proportions, reviewer agreement, native status
+3. Use the [review interface](#review-and-visualisation-tooling) to inspect judgements and allow human overrides.
+4. Automate [actionability reviews](#actionability-reviews) after grouping observations across runs.
+   Execute proposed tests and attach the results to the corresponding findings.
+5. Export review records and human overrides as validated CSV or JSONL and link them to the raw observations.
+   Preserve the evidence when regenerating the report.
+6. Generate preliminary category counts, actionability and unresolved proportions, native status
    distributions, and the timing statistics supported by the observations. Derive stability statistics only from
    matched repetitions of the same mutation, and clearly state which metrics are unavailable instead of silently
    approximating them.
 7. Add missing instrumentation incrementally: matched original-code baseline runs, mutation-generation time and
-   memory, mutant and baseline peak resident memory, identifiers needed to match repeated observations, and independent
-   validity checks for mutations which Infection did not evaluate.
-8. Exercise the complete workflow on a convenient Infection subset and refine the record format, workbook layout,
+   memory, mutant and baseline peak resident memory, and identifiers needed to match repeated observations.
+8. Add [reason codes and `--with-ignored`](#reporting-ignored-mutations) and expose the exclusions in the
+   JSONL report and review tool. Verify that ignored mutations produce records without evaluation attempts.
+9. Exercise the complete workflow on a convenient Infection subset and refine the record format, workbook layout,
    validation, and review process as practical problems emerge. Stabilise the protocol and report format only before a
    real corpus study needs reproducible results.

@@ -1,11 +1,12 @@
 # Mutator Evaluation Methodology
 
-This methodology defines how to evaluate an Infection [mutator][Nomenclature] when deciding whether to add,
-change, retain, or remove it. The [glossary](#glossary) explains the research and measurement terms used here.
+This methodology defines how to produce a standard, human-reviewable report on an Infection
+[mutator][Nomenclature]. The report helps the Infection team decide whether to add, change, retain or
+remove the mutator. The [glossary](#glossary) explains the research and measurement terms used here.
 
 The evaluation has three independent dimensions:
 
-1. **Validity**: does the mutator generate syntactically valid transformations?
+1. **Validity**: does the mutation produce syntactically valid PHP?
 2. **Actionability**: does the mutation reveal a justified improvement to the tests or subject?
 3. **Cost**: how expensive is the mutation to evaluate?
 
@@ -50,17 +51,17 @@ before collecting results. If Infection adopts stable project-wide thresholds, t
 ## What we observe
 
 To interpret a result, we need to know which mutations contributed to it. For example, the syntactic validity
-rate counts mutations whose syntax we checked, while the actionability rate counts those we could classify.
+rate counts mutations we evaluated, while the actionability rate counts those we could classify.
 We call each such group a *study population*. The study records let us trace each result back to the mutations
 and observations used to calculate it.
 
 ### Study Populations
 
-We can review every distinct mutation the mutator generates or select a sample. Selected mutations awaiting
-review are excluded from the reviewed population.
+Standard runs use `--with-uncovered` and [`--with-ignored`](mutator-performance-tooling.md#reporting-ignored-mutations)
+to show where the mutator applies, including cases that never reach the evaluator.
 
 - **Generated mutation**: a mutation that Infection generates with the candidate mutator under the study configuration.
-- **Validity-checked mutation**: a generated mutation whose materialised code was checked for syntactic validity.
+- **Ignored mutation**: a generated mutation that an annotation or source-code ignore pattern excludes from evaluation.
 - **Evaluated mutation**: a generated mutation for which at least one evaluation attempt was made during a given run.
 - **Reviewed mutation**: a generated mutation for which an actionability review has been completed, including an
   inconclusive review.
@@ -68,18 +69,21 @@ review are excluded from the reviewed population.
 - **Actionable mutation**: a classified mutation which identifies a specific, justified improvement to the tests or
   subject.
 
-The point at which Infection excludes a mutation matters. For example, an `@infection-ignore` annotation can
-prevent Infection from generating a mutation. When a source-code ignore pattern matches a mutant's diff,
-Infection has already generated the mutation. It counts as generated even though Infection skips its evaluation.
+Suppose Infection generates 40 mutations on a control project. PHPUnit kills 37 mutants and the developer
+has justified ignoring the other three. All 40 contribute to generation volume and cost. Only the 37
+evaluated mutations contribute to syntactic validity, detection results and evaluation cost. The automated
+review checks whether the justification for each of the three ignored mutations applies to its diff.
 
-The populations overlap. An uncovered mutation can still be checked for validity and reviewed for actionability.
-Each metric identifies the population it uses as its denominator.
+We report mutations with status `not covered` separately. They count towards generation and stay outside
+the actionability review, including the unresolved count. A human can inspect them to decide whether to
+add similar cases to the control. A mutation selected for review enters the reviewed population only
+when the review is complete.
 
 ### Repeated Observations
 
 Suppose Infection generates and evaluates the same 100 mutations in each of five runs on one subject.
 We have 500 mutant evaluations to compare for timing and outcome stability, but only 100 distinct mutations
-to check for syntactic validity or review for actionability.
+for the syntactic validity rate and the actionability review.
 
 Within each combination of mutator implementation and evaluator, a [distinct mutation](#runs-and-observations)
 contributes at most once to each of the validity and actionability rates. We record detection status and
@@ -95,9 +99,10 @@ records. They use these records to perform the following checks.
 
 - Identify the subject, mutator, evaluator and configuration used for each run.
 - Inspect each distinct mutation and its source context.
+- Trace an ignored mutation to the exclusion and compare the developer's reason with the reviewer's judgement.
 - Associate repeated observations with the same mutation.
 - Inspect the total cost of each mutant evaluation and the outcome and cost of each attempt.
-- Inspect individual reviews and their rationale.
+- Inspect each review, its rationale, any human override and the results of running any proposed test.
 - Recalculate the reported metrics.
 
 The [tooling guide](mutator-performance-tooling.md#study-records) describes how to record this information.
@@ -106,21 +111,31 @@ The [tooling guide](mutator-performance-tooling.md#study-records) describes how 
 
 ### Validity
 
+Infection must be able to generate the mutation and create and materialise the mutant. A bug in the mutator,
+such as accessing a property that does not exist on an AST node, can interrupt the run before evaluation.
+We let such failures interrupt the study. They produce no detection status for the affected mutation.
+
+Once Infection evaluates the mutant, we use the detection status to assess syntactic validity. We perform
+no separate parsing or linting step.
+
 #### Syntactic Validity Rate
 
 ```math
-\frac{\text{validity-checked mutations without a syntax error}}
-     {\text{validity-checked mutations}}
+\frac{\text{distinct evaluated mutations with no reported syntax error}}
+     {\text{distinct evaluated mutations}}
 ```
 
-Each generated mutation is materialised and parsed or linted independently of coverage. When this is impractical,
-Infection's `DetectionStatus::SYNTAX_ERROR` provides the operational signal and the denominator is limited to
-mutations for which Infection attempted mutant evaluation. The report states which procedure was used.
+Only `DetectionStatus::SYNTAX_ERROR` counts against the rate. If Infection reports `syntax error` in any
+repetition, we count that mutation as invalid once. A rate of 100% means Infection reported no syntax errors
+among the evaluated mutations. If no mutations were evaluated, the rate is unavailable.
 
-A value of 1 means that no syntactically invalid transformation was observed. A syntax error normally indicates a
-mutator defect: a parser detecting the mutation provides no information about the subject's tests. The `error` and
-`timed out` statuses are not syntax errors because they can be legitimate consequences of a valid behavioural
-change. They are reported separately.
+Syntactically valid PHP can cause a fatal error at runtime. For example, removing a guard can lead to a method
+call on `null`. If Infection reports `error`, the mutation still counts as syntactically valid for this metric.
+The same applies to `timed out`. We retain both statuses and assess the mutation's actionability and cost
+separately.
+
+The rate depends on the evaluator's ability to [report syntax errors](mutator-performance-tooling.md#missing-observations).
+If the evaluator cannot distinguish syntax errors from other outcomes, the rate is unavailable.
 
 <details>
 <summary>Research basis and terminology</summary>
@@ -135,42 +150,84 @@ not an established term in the literature.
 
 ### Actionability
 
+After aggregating repeated observations, we run an automated review for each project and evaluator.
+A human can inspect and override any judgement. A missing PHPUnit assertion may justify a test improvement
+even when PHPStan already detects the change. We assess each evaluator separately. The time it takes to
+evaluate the mutant has no bearing on whether the improvement is justified.
+
+The review must identify a specific gap before recommending a new assertion. Suppose a mutation changes
+`$age >= 18` to `$age > 18`. A PDF snapshot that checks the required eligibility badge for an 18-year-old
+may already verify the boundary. If a null dereference stops the test before it checks eligibility,
+the review looks for another check that would catch the boundary error after the crash is fixed.
+If the evidence is insufficient, the review records what is missing and returns `cannot determine`.
+
+We classify ignored mutations as non-actionable. On an existing project, the developer may have excluded
+a logging change because the message has no testing requirement. On the control, each exclusion identifies
+a change the mutator produces despite a known problem, such as a false positive or an unrealistic test.
+The review flags disputed exclusions separately. Ignored mutants remain unevaluated.
+
+#### Verifying Proposed Tests
+
+The automated review must run every proposed new or strengthened test. To show that a test closes a
+gap, it must pass on the original code and fail on the mutant for the expected reason. For example,
+if the existing tests check ages 17 and 19, run the proposed assertion that an 18-year-old qualifies
+against both versions. If one test would detect several mutations, verify it against each mutant
+credited with revealing the gap.
+
+A proposed regression test for a defect in the original code has a different purpose. It must reproduce
+the defect on the original. For example, if the contract promises free shipping at €50 and the code
+requires more than €50, the test should fail at €50 on the original.
+
+Record the proposed test and its observed results. If the test cannot run or the results do not
+establish the proposed improvement, that proposal cannot support an actionable classification.
+Use `cannot determine` when the remaining evidence is insufficient.
+
+Run these checks separately from the study runs. Keep the project's measured test suite unchanged
+and exclude verification runs from the mutation counts, detection results and evaluation costs.
+
 #### Actionability Rate
 
 ```math
 \frac{\text{actionable mutations}}{\text{classified mutations}}
 ```
 
-This metric estimates how often the mutator's generated transformations identify a specific, justified improvement.
-When the complete generated population is classified, the result is the population proportion rather than an
-estimate.
+This rate describes how often a classified mutation reveals a specific, justified improvement. Suppose
+18 of 37 evaluated mutations are actionable and three more are ignored. If all 40 are classified, the
+rate is 18/40 (45%). The three ignored mutations count in the denominator even though they have no
+evaluation attempts.
+
+Several distinct mutations can reveal the same gap. If three mutations each expose a missing free-shipping
+test at exactly €50, all three are actionable. The report groups them under one proposed improvement.
+Repeated observations of the same mutation still [count only once](#repeated-observations).
 
 Each reviewed mutation receives one of the following classifications:
 
-- **Actionable — tests**: add or strengthen a test.
-- **Actionable — subject**: correct a defect in the subject.
-- **Non-actionable — equivalent**: the mutant and subject have the same observable behaviour.
-- **Non-actionable — redundant**: the same testing requirement is already represented by another mutation.
+- **Actionable — tests**: add or strengthen a test or configure a static analysis rule.
+- **Actionable — subject**: correct a defect, add a type declaration or remove unnecessary code.
+- **Non-actionable — already tested**: the existing checks adequately exercise the requirement and the
+  mutation reveals no further improvement.
+- **Non-actionable — ignored**: the project excludes this mutation from evaluation. Record the reason when available.
+- **Non-actionable — equivalent**: the mutant and subject have the same observable behaviour and the
+  mutation reveals no improvement to the subject.
 - **Non-actionable — irrelevant or arid**: detecting the change would not exercise a meaningful requirement.
 - **Cannot determine**: the available evidence is insufficient.
 
-`Cannot determine` represents a missing classification rather than a third actionability outcome. Additional context
-or another reviewer may resolve it. Unresolved cases are excluded from the formula, but their count and proportion
-of reviewed mutations are reported separately. A high unresolved proportion weakens the result and cannot improve
-the apparent actionability rate.
+`Cannot determine` leaves the classification unresolved. Additional evidence may resolve it.
+Unresolved cases are excluded from the formula, but their count and proportion of reviewed mutations
+are reported separately. If the review can classify only 20 of 100 mutations
+and all 20 are actionable, the rate is 100% among those 20. The other 80 could change the result substantially.
 
 The report retains one row per reviewed mutation:
 
 | Mutation ID | Subject and revision | Classification | Proposed improvement or rationale | Reviewer |
 |-------------|----------------------|----------------|-----------------------------------|----------|
-| `…`         | `vendor/project@…`   | Actionable — tests | Add a boundary assertion for `…` | `…`      |
+| `…`         | `vendor/project@…`   | Actionable — tests | Age 18 qualifies. The assertion passed on the original and failed on the mutant. | Automated |
 | `…`         | `vendor/project@…`   | Non-actionable — equivalent | Both forms return `…` | `…` |
 | `…`         | `vendor/project@…`   | Cannot determine | Domain contract is unavailable | `…` |
 
-The report includes the raw counts underlying the rate and a [confidence interval](#estimates-and-comparisons)
-appropriate to the sampling design.
-It also includes the non-actionable subcategories, which indicate whether the applicability guards, duplicate
-suppression, or transformation may require reconsideration.
+The report includes a [confidence interval](#estimates-and-comparisons) appropriate to the sampling design.
+It also includes the non-actionable subcategories and the reasons for exclusions. These help distinguish
+requirements the project already checks from cases where the mutator's applicability guards may need revision.
 
 <details>
 <summary>Research basis and terminology</summary>
@@ -180,10 +237,9 @@ affected developer's subsequent judgement that the improvement is productive [\[
 [\[2\]](#ref-2), and [\[3\]](#ref-3). This guide measures only the
 first concept and uses _actionable mutation_ as defined in Infection's [nomenclature][Nomenclature].
 
-Equivalent-mutant detection is undecidable in general and commonly requires manual analysis [\[4\]](#ref-4). Manual
-classification can therefore be uncertain and reviewer-dependent. Random sampling, explicit categories, retained
-unknowns, independent review, and uncertainty intervals make those limitations visible instead of converting them
-silently into favourable results.
+Equivalent-mutant detection is undecidable in general and commonly requires manual analysis [\[4\]](#ref-4).
+An automated review can therefore leave some cases unresolved. Reporting those cases lets readers see
+how much of the sample the review could classify.
 
 This guide uses _actionability rate_ as an operational term; it is not an established metric in the literature.
 
@@ -366,8 +422,8 @@ testing information [\[4\]](#ref-4), [\[8\]](#ref-8).
 
 ## Experimental Design
 
-The study design determines which observations we can compare. We check how consistently reviewers classify
-the same mutations and how much execution outcomes vary when we repeat a run.
+The study design determines which observations we can compare. We select projects and evaluators,
+fix the conditions for each series and repeat runs to measure variation in outcomes and costs.
 
 ### One Mutator and One Evaluator per Run
 
@@ -380,8 +436,9 @@ If the other 20 escape, only those 20 reach PHPStan. Their results tell us how P
 that escaped PHPUnit. They tell us nothing about the time PHPStan would take or which mutants it would detect
 among the other 80.
 
-To study the same mutator with PHPUnit, PHPStan and Mago, we run three separate series on the same subjects
-and report each series independently. The [tooling guide](mutator-performance-tooling.md#isolating-mutators-and-evaluators)
+To study the same mutator with PHPUnit, PHPStan and Mago, we run three separate series and report each
+independently. Each series has its own [control project](#preparing-the-control-project).
+The [tooling guide](mutator-performance-tooling.md#isolating-mutators-and-evaluators)
 describes current support for evaluating mutants with a static analyser alone.
 
 ### Project Selection and Study Conditions
@@ -407,21 +464,27 @@ Per-project results are published, and cross-project estimates account for clust
 Comparisons use a randomised or alternating run order and paired observations from the same project revisions. They
 report absolute and relative effect sizes. Statistical significance alone does not establish practical importance.
 
-### Reviewer Agreement
+### Preparing the Control Project
 
-For a validation subset reviewed independently by at least two reviewers, agreement is calculated as:
+The control demonstrates how the selected evaluator can detect the changes the mutator makes. During
+preparation, the developer checks that each change has a realistic remedy and adjusts the tests or
+analysis rules. A project can serve several evaluators at the same revision if it meets the requirements
+for each. Otherwise, prepare a separate control for each evaluator.
 
-```math
-\frac{\text{mutations given the same classification by all reviewers}}
-     {\text{mutations in the validation subset}}
-```
+The control must have no uncovered or escaped mutants. Adjust the timeout during preparation to avoid
+skipped mutants. Investigate timeouts and errors. If one is unavoidable, use `@infection-ignore` with
+a dedicated reason code. Every exclusion introduced during preparation needs a reason code, including
+false positives and cases that would require unrealistic tests. Fix the revision and timeout before
+collecting study observations.
 
-The report includes the raw agreement and full disagreement table. A [chance-corrected statistic](#review-and-agreement)
-such as [Cohen's kappa][CohensKappa] may be added when its assumptions fit the number of reviewers and
-categories, but it does not replace the raw data.
+For example, PHPStan might detect a change that no realistic PHPUnit test would catch. An annotation
+added to the PHPUnit control would also prevent PHPStan from evaluating that mutant on the same revision.
+Use a PHPStan control that leaves the mutation available for evaluation. Both reports show the change,
+but only the PHPStan report provides evidence of detection.
 
-Low agreement indicates that the classification rule or available context is insufficiently reproducible. In that case,
-the protocol is refined and the classification repeated; incompatible judgements are not averaged.
+Report the control separately. Preparing it can eliminate every test gap the mutator reveals. Including
+it in a combined actionability rate would give the number of examples in the control undue influence
+over the result for the other projects.
 
 ### Reliability Check
 
@@ -475,13 +538,19 @@ intended to remove equivalent mutations without removing actionable ones.
 The review of `canMutate()` and `mutate()` precedes the corpus study and establishes whether the mutator:
 
 - Changes behaviour which a developer could reasonably want a test or static analyser to detect.
-- Does not deliberately produce syntax errors, guaranteed fatal errors, or infinite loops.
+- Generates mutations that Infection can materialise and evaluate without reporting syntax errors.
 - Avoids known equivalent, redundant, irrelevant, and arid mutations when they can be suppressed cheaply and safely.
 - Preserves the node attributes needed to materialise the mutant.
 - Does not unintentionally duplicate another enabled mutator.
 
+The review flags transformations that can cause fatal errors or infinite loops for assessment of their
+actionability and cost.
+
 The canonical mutator test covers the accepted, rejected, and boundary examples. Passing it shows that the
 implementation matches the declared transformation; it does not establish actionability on real projects.
+
+Before the pilot, [prepare the control](#preparing-the-control-project) for each evaluator. If this
+work reveals no practical use for the transformation, the developer can stop here.
 
 ### 3. Pilot
 
@@ -493,14 +562,14 @@ Pilot observations are excluded from the main result if the mutator or protocol 
 
 ### 4. Corpus Evaluation
 
-The selected PHP projects form the study corpus. On each subject we repeat the runs for each selected
-[mutator and evaluator](#one-mutator-and-one-evaluator-per-run). Each run records the available validity,
-execution status and cost data for every generated mutation. The actionability review covers every distinct mutation or a
-random sample, following the counting rules for [repeated observations](#repeated-observations).
+On each subject we repeat the runs for the selected [mutator and evaluator](#one-mutator-and-one-evaluator-per-run)
+with `--with-uncovered` and `--with-ignored`. We record the status of every generated mutation and the
+outcome and cost of each attempt. On projects outside the control, retain observed errors and timeouts.
 
-The actionability sample is selected independently of coverage and execution status. Selecting only escaped or
-uncovered mutations would measure the feedback produced by those particular test suites rather than the quality of the
-mutator's transformations.
+After aggregating [repeated observations](#repeated-observations), run the automated review on the distinct
+mutations eligible under the [study population rules](#study-populations) or a random sample of them.
+Include ignored mutations in the review and report disputed exclusions. [Verify proposed tests](#verifying-proposed-tests)
+before counting the improvements they demonstrate.
 
 When comparing two implementations of a mutator, we run them separately with the same evaluator on the same
 subjects in the same environment. The comparison reports mutations added, removed and shared, together with
@@ -510,7 +579,7 @@ paired project-level results. Otherwise, aggregate totals can hide a regression 
 
 The [evaluation report](#evaluation-report) contains raw counts, proportions, uncertainty intervals, cost
 distributions, protocol deviations, and significant negative examples. It discusses validity, actionability,
-and cost separately before presenting the decision and its rationale.
+and cost separately. The Infection team uses that evidence to make its decision.
 
 ## Evaluation Report
 
@@ -523,16 +592,19 @@ The report covers the following points separately for each combination of mutato
 
 1. The declared transformation, decision rule, selected projects and revisions, environment, and number of runs.
 2. Syntactic validity rate.
-3. The actionability-classification table, raw category counts, actionability rate, unresolved proportion, reviewer
-   agreement, and uncertainty intervals.
-4. Generated and evaluated mutation counts plus the native status distribution.
+3. The actionability-classification table, raw category counts, actionability rate, unresolved proportion
+   and uncertainty intervals. Group mutations that suggest the same improvement and include the results
+   of running each proposed test.
+4. Generated, ignored, uncovered and evaluated counts, the native status distribution, and ignored mutations
+   by reason, including disputed exclusions.
 5. Generation wall time, throughput, and peak memory.
 6. Mutant and matched-baseline evaluation times, overhead and amplification by status, plus the selected-test
    workload when using a test framework.
 7. Mutant and matched-baseline peak memory, their overhead and amplification, and maximum combined run-level memory.
 8. End-to-end wall time and aggregate evaluation-time amplification.
 9. Outcome and runtime instability.
-10. Per-project results, aggregate method, protocol deviations, and the final decision with its rationale.
+10. Per-project results, identifying the control separately, the aggregation method and any deviations
+    from the standard procedure disclosed by the person presenting the report.
 
 No individual metric determines the decision. The evidence supports a mutator when its implementation is valid, its
 mutations are sufficiently actionable on the selected projects, and its computational cost satisfies the decision
@@ -608,6 +680,8 @@ The terms below describe how we study a mutator in Infection.
 
 - A **subject** is one PHP project at the revision selected for the study. Together the subjects form the
   **corpus**.
+- A **control project** is a subject prepared to demonstrate which changes the selected evaluator can
+  detect and to document the exceptions.
 - The **evaluation claim** describes what we want to establish about the mutator, for which subjects and
   for what decision.
 - A **pilot** is a small preliminary study used to try out the procedure and estimate the work involved.
@@ -615,18 +689,18 @@ The terms below describe how we study a mutator in Infection.
   results. A **protocol deviation** is a departure from that plan.
 - A **decision rule** specifies how the evidence will inform a decision. An **acceptance threshold** is a
   numerical limit used in such a rule.
-- A **metric** quantifies one aspect of performance. For example, the syntactic validity rate measures how
-  often checked mutations produce syntactically valid code.
+- A **metric** quantifies one aspect of performance. For example, the syntactic validity rate measures the
+  proportion of distinct evaluated mutations for which Infection reported no syntax error.
 
 ### Units of Observation and Analysis
 
 Suppose we want to know whether a change to a mutator improves syntactic validity across PHP projects.
 For each project, we run Infection several times with each implementation on the same revision. We randomise
-the run order, check each distinct mutation for syntax errors and compare the two validity rates for each project.
+the run order, record the detection statuses and compare the two validity rates for each project.
 
 | Term | Meaning | In this study |
 |---|---|---|
-| **Unit of observation** | The entity about which we record a measurement. | A mutation. We record whether its materialised code has a syntax error. |
+| **Unit of observation** | The entity about which we record a measurement. | A mutation. We record whether Infection ever reported a syntax error for it. |
 | **Experimental unit** | The smallest unit to which we can independently assign a condition in an experiment. | An Infection run. We choose the implementation for the whole run. |
 | **Unit of analysis** | The entity that contributes one value or comparison to the analysis. | A project. Each contributes one difference between the two validity rates. |
 
@@ -667,19 +741,14 @@ itself is the unit of observation.
   group contributes. Averaging the project rates gives each project equal weight. Pooling the mutation counts
   gives larger mutation sets more influence.
 
-### Review and Agreement
+### Actionability Review
 
-- A **review** is one person's assessment of a mutation. Its **classification** is the
-  [category](#actionability-rate) the reviewer assigns. A reviewer who chooses `cannot determine` has
-  completed the review but left the mutation's actionability unresolved.
+- A **review** is an automated assessment of a mutation. Its **classification** is the
+  [category](#actionability-rate) assigned to it. A result of `cannot determine` completes the review
+  but leaves actionability unresolved. A human can override any judgement.
 - An [**actionable mutation**](nomenclature.md#actionable-mutation) reveals a justified improvement.
   A [**productive mutation**](nomenclature.md#productive-mutation) reveals one the affected developer
   considers worthwhile.
-- The **validation subset** contains the mutations that multiple reviewers assess independently to measure
-  [reviewer agreement](#reviewer-agreement).
-- **Raw agreement** is the proportion of those mutations for which all reviewers chose the same category.
-  **Chance-corrected agreement** accounts for how often reviewers would agree by chance given their individual
-  use of each category. [Cohen's kappa][CohensKappa] is one such measure for two reviewers.
 
 ### Estimates and Comparisons
 
@@ -717,7 +786,6 @@ itself is the unit of observation.
   during the measurement.
 
 [Benchmarking]: benchmarking.md
-[CohensKappa]: https://doi.org/10.1177/001316446002000104
 [FasterMutationTesting]: https://doi.org/10.1145/2483760.2483782
 [FlakyTests]: https://doi.org/10.1145/3293882.3330568
 [MutantSelection]: https://doi.org/10.1109/ASE.2013.6693070
