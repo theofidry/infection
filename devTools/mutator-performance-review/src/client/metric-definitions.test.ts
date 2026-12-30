@@ -19,7 +19,8 @@ const metrics: Metrics = {
     nonActionableRates: {
         "non-actionable — equivalent": 0.1,
         "non-actionable — redundant": 0.2,
-        "non-actionable — irrelevant or arid": 0.3,
+        "non-actionable — irrelevant or arid": 0.25,
+        "non-actionable — ignored": 0.05,
     },
 };
 
@@ -33,7 +34,8 @@ test.each([
     ["review", "Unresolved", "16.7%", "16.7%"],
     ["review", "Equivalent", "10.0%", "10.0%"],
     ["review", "Redundant", "20.0%", "20.0%"],
-    ["review", "Irrelevant or arid", "30.0%", "30.0%"],
+    ["review", "Irrelevant or arid", "25.0%", "25.0%"],
+    ["review", "Ignored", "5.0%", "5.0%"],
 ] as const)("%s metric %s formats its card and comparison values", (group, label, card, bar) => {
     const definition = METRIC_DEFINITIONS.find((item) => item.label === label);
     assert.isDefined(definition);

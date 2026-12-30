@@ -77,6 +77,7 @@ export function indexMutations(records: readonly ObservationRecord[]): MutationI
             detectionStatus: record.detectionStatus,
             tests: Array.isArray(record.tests) ? record.tests : [],
             decisiveProcess: record.decisiveProcess ?? null,
+            ...(Array.isArray(record.exclusions) && { exclusions: record.exclusions }),
         });
     }
 

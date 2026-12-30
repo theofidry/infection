@@ -177,8 +177,7 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
             "Of classified mutations, the share that identify a specific, justified test or subject " +
             "improvement. Higher is better, though there's no universal threshold — it's set per project.",
         formula: "Actionable ÷ (Actionable + Non-actionable)",
-        formulaLegend:
-            "Counted from your review classifications; “cannot determine” reviews are excluded from both terms.",
+        formulaLegend: "Ignored mutations count as non-actionable even when disputed. Unresolved reviews are excluded.",
         group: "review",
         compare: { value: (m) => m.actionabilityRate, format: pct, axis: "percent", better: "higher" },
     },
@@ -194,24 +193,22 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
         compare: { value: (m) => m.unresolvedProportion, format: pct, axis: "percent", better: "lower" },
     },
     // One card per non-actionable subcategory, generated from the classification list rather than
-    // written out three times — the three differ only in which classification they count. The doc
+    // written out repeatedly. They differ only in which classification they count. The doc
     // reports them alongside the actionability rate because each points somewhere different: too many
     // equivalent mutations question the mutator's guards, redundant ones its overlap with another
     // mutator, irrelevant or arid ones the transformation itself.
     ...NON_ACTIONABLE_CLASSIFICATIONS.map(
         (classification): MetricDefinition => ({
             // "non-actionable — equivalent" → "Equivalent". The prefix is dropped because the card sits in
-            // the review group directly under Actionability, where repeating it on all three says nothing.
+            // the review group directly under Actionability, where repeating it on each says nothing.
             label: subcategoryLabel(classification.value),
             value: (m) => pct(m.nonActionableRates[classification.value]),
             description:
                 `${classification.description} Reported as a share of classified mutations, on the same ` +
-                "denominator as Actionability above — so the three subcategories and Actionability sum to 100%, and " +
+                "denominator as Actionability above — so the subcategories and Actionability sum to 100%, and " +
                 "the one to act on is whichever dominates rather than any single target value.",
             formula: `${subcategoryLabel(classification.value)} ÷ (Actionable + Non-actionable)`,
-            formulaLegend:
-                "Counted from your review classifications; “cannot determine” reviews are excluded from both " +
-                "terms, exactly as in Actionability.",
+            formulaLegend: "Includes automatically classified ignored mutations. Excludes unresolved reviews.",
             group: "review",
             compare: {
                 value: (m) => m.nonActionableRates[classification.value],

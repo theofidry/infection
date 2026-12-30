@@ -254,3 +254,12 @@ pre.diff .hunk {
 .field textarea {
     min-height: 3.75rem;
 }
+
+.obs .exclusions {
+    overflow-wrap: anywhere;
+    padding-inline-start: var(--space-7);
+    font-size: var(--font-size-small);
+}
+.obs .exclusions li {
+    margin-block-start: var(--space-3);
+}

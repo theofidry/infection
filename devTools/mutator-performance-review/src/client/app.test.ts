@@ -503,3 +503,95 @@ test("reduced motion disables animation and forced colors expands the chart data
     expect(el("compare-scope-hint").textContent).toContain("1 mutator in the report");
     expect(comparison("Evaluated").querySelector("details")?.open).toBe(true);
 });
+
+const ignoredReport = JSON.stringify({
+    runId: "first",
+    mutation: { id: "a", mutatorName: "Plus", diff: "- return 1 + 0;" },
+    detectionStatus: "ignored",
+    exclusions: [
+        { source: "@infection-ignore-all", line: 4, reasonCode: null, explanation: "Old explanation" },
+        { source: "@infection-ignore", line: 7, reasonCode: "EQUIVALENT", explanation: "<b>Always zero</b>" },
+        { source: "ignoreSourceCodeByRegex", pattern: "return .*;" },
+    ],
+});
+
+test("disputing an automatic classification leaves the original exclusions and rates intact", async () => {
+    const posts = await load({ query: "?status=ignored", report: `${ignoredReport}\n${sample}` });
+    expect(visibleMutators()).toEqual(["Plus · Ignored"]);
+    expect(document.querySelector<HTMLButtonElement>(".m-item")?.title).toBe("Reviewed, Ignored");
+    expect(el<HTMLTextAreaElement>("review-exclusionDispute").value).toBe("");
+    expect(texts("label[for=review-exclusionDispute]")).toEqual(["Dispute this exclusion (optional)"]);
+    expect(el("review-progress-label").textContent).toBe("1 / 4 reviewed");
+    expect(el("detail").textContent).toContain("non-actionable — ignored");
+    expect(document.querySelector('input[name="classification"]')).toBeNull();
+    expect(document.querySelector(".obs[open] .exclusions b")).toBeNull();
+    expect(texts(".obs[open] .exclusions li")).toEqual([
+        "@infection-ignore-all · line 4 · No reason code — Old explanation",
+        "@infection-ignore · line 7 · EQUIVALENT — <b>Always zero</b>",
+        "ignoreSourceCodeByRegex · return .*;",
+    ]);
+    expect(posts).toEqual([]);
+    vi.useFakeTimers();
+    change("review-exclusionDispute", "  Check zero  ");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(posts[0]).toMatchObject({
+        mutationId: "a",
+        classification: "non-actionable — ignored",
+        exclusionDispute: "Check zero",
+    });
+    change("filter-status", "disputed");
+    expect(visibleMutators()).toEqual(["Plus · Disputed"]);
+    document.querySelector<HTMLButtonElement>('[data-tab="metrics"]')?.click();
+    expect(el("ignored-summary").hidden).toBe(false);
+    expect(texts("#ignored-summary h3")).toEqual(["Ignored mutations"]);
+    expect(texts("#ignored-summary .stats .chip")).toEqual(["Total: 1", "Disputed: 1", "EQUIVALENT: 1"]);
+    expect(texts("#metrics-grid-review .value")).toContain("100.0%");
+    change("metrics-mutator", "TrueValue");
+    expect(el("ignored-summary").hidden).toBe(true);
+    expect(texts("#ignored-summary .chip")).toEqual([]);
+});
+
+test("legacy exclusions can be disputed and a saved dispute can be withdrawn", async () => {
+    const posts = await load({
+        query: "?status=disputed",
+        report: JSON.stringify({ runId: "legacy", mutation: { id: "a" }, detectionStatus: "ignored" }),
+        reviews: JSON.stringify({ a: { classification: "non-actionable — ignored", exclusionDispute: "Check" } }),
+    });
+    expect(el<HTMLSelectElement>("filter-status").value).toBe("disputed");
+    expect(texts(".exclusions li")).toEqual(["No exclusion details recorded."]);
+    expect(el<HTMLTextAreaElement>("review-exclusionDispute").value).toBe("Check");
+    vi.useFakeTimers();
+    change("review-exclusionDispute", " ");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(posts[0]).toMatchObject({ classification: "non-actionable — ignored", exclusionDispute: null });
+    expect(visibleMutators()).toEqual([]);
+    expect(el("review-progress-label").textContent).toBe("1 / 1 reviewed");
+});
+
+test("mixed outcomes expose the exclusion only on the ignored run and require a manual classification", async () => {
+    const report = [
+        { runId: "first", mutation: { id: "a" }, detectionStatus: "escaped" },
+        {
+            runId: "second",
+            mutation: { id: "a" },
+            detectionStatus: "ignored",
+            exclusions: [{ source: "@infection-ignore-all", line: 2, reasonCode: "ERROR", explanation: null }],
+        },
+    ]
+        .map((record) => JSON.stringify(record))
+        .join("\n");
+    const posts = await load({
+        report,
+        reviews: JSON.stringify({ a: { classification: "non-actionable — ignored" } }),
+    });
+    expect(el("review-progress-label").textContent).toBe("0 / 1 reviewed");
+    expect(texts(".obs .exclusions li")).toEqual(["@infection-ignore-all · line 2 · ERROR"]);
+    expect(texts(".obs[open] .status")).toEqual(["ignored"]);
+    expect(texts(".classification-list .term")).toContain("actionable — tests");
+    expect(texts(".classification-list .term")).not.toContain("non-actionable — ignored");
+    expect(document.querySelector("#review-exclusionDispute")).toBeNull();
+    vi.useFakeTimers();
+    change("review-reviewer", "Jane");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(posts).toEqual([]);
+});

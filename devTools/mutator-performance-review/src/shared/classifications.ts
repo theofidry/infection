@@ -8,6 +8,8 @@ export interface ClassificationOption {
 
 // Descriptions are verbatim from doc/mutator-evaluation-methodology.md's Actionability Rate section — keep
 // them in sync with that doc rather than paraphrasing here.
+export const IGNORED_CLASSIFICATION = "non-actionable — ignored";
+
 export const CLASSIFICATIONS: readonly ClassificationOption[] = [
     { value: "actionable — tests", kind: "actionable", description: "Add or strengthen a test." },
     { value: "actionable — subject", kind: "actionable", description: "Correct a defect in the subject." },
@@ -26,6 +28,11 @@ export const CLASSIFICATIONS: readonly ClassificationOption[] = [
         kind: "non-actionable",
         description: "Detecting the change would not exercise a meaningful requirement.",
     },
+    {
+        value: IGNORED_CLASSIFICATION,
+        kind: "non-actionable",
+        description: "The project excludes this mutation from evaluation.",
+    },
     { value: "cannot determine", kind: "unresolved", description: "The available evidence is insufficient." },
 ];
 
@@ -38,7 +45,7 @@ export function classificationKind(value: string): ClassificationKind | null {
  * (doc/mutator-evaluation-methodology.md, Actionability Rate: the report "includes the non-actionable
  * subcategories, which indicate whether the applicability guards, duplicate suppression, or
  * transformation may require reconsideration"), so metrics and charts derive them from here rather
- * than naming the three values a second time.
+ * than naming the values a second time.
  */
 export const NON_ACTIONABLE_CLASSIFICATIONS: readonly ClassificationOption[] = CLASSIFICATIONS.filter(
     (classification) => classification.kind === "non-actionable",

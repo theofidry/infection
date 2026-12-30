@@ -107,7 +107,7 @@ test("computeMetrics: the non-actionable subcategories share Actionability's den
     assert.equal(rates["non-actionable — redundant"], 1 / 3);
     // Zero rather than absent: this subcategory has a denominator, nothing was classified into it.
     assert.equal(rates["non-actionable — irrelevant or arid"], 0);
-    // The property the shared denominator buys: the four review rates cover the classified
+    // The property the shared denominator buys: the review rates cover the classified
     // population exactly once, so a reader can subtract one from the others. Tolerance because
     // thirds do not sum to 1 in binary floating point.
     const total = Object.values(rates).reduce<number>((sum, rate) => sum + (rate ?? 0), metrics.actionabilityRate ?? 0);
@@ -119,7 +119,7 @@ test("computeMetrics: rates are null rather than divide-by-zero when there is no
 
     assert.equal(metrics.syntacticValidityRate, null);
     assert.equal(metrics.actionabilityRate, null);
-    assert.deepEqual(Object.values(metrics.nonActionableRates), [null, null, null]);
+    assert.deepEqual(Object.values(metrics.nonActionableRates), [null, null, null, null]);
     assert.equal(metrics.unresolvedProportion, null);
     assert.equal(metrics.instabilityRate, null);
     assert.equal(metrics.reviewedCount, 0);
@@ -260,4 +260,57 @@ test("a process without a recorded runtime does not affect the mean", () => {
 
     assert.equal(metrics.timedObservations, 1);
     assert.equal(metrics.meanRuntimeSeconds, 0.25);
+});
+
+test("ignored mutations count once across runs and once per distinct code, even when disputed", async () => {
+    const mutations = await loadFixtureMutations();
+    const [first, second, third] = mutations.values();
+    const annotation = { source: "@infection-ignore" as const, line: 3, reasonCode: "ERROR", explanation: null };
+    for (const obs of first.observations) {
+        obs.detectionStatus = "ignored";
+        obs.exclusions = [
+            annotation,
+            { ...annotation, reasonCode: "TIMEOUT" },
+            { source: "ignoreSourceCodeByRegex", pattern: "return" },
+        ];
+    }
+    second.observations[0].detectionStatus = "ignored";
+    const reviews = toReviewsMap([
+        { ...review(first.meta.id, "non-actionable — ignored"), exclusionDispute: "The error is reproducible." },
+        { ...review(second.meta.id, "non-actionable — ignored"), exclusionDispute: " " },
+        review(third.meta.id, "actionable — tests"),
+    ]);
+    const metrics = computeMetrics(mutations, reviews);
+    assert.equal(computeMetrics(mutations, new Map()).ignored, 2);
+    assert.equal(metrics.ignored, 2);
+    assert.equal(metrics.disputed, 1);
+    assert.deepEqual(
+        metrics.ignoredByReason,
+        new Map([
+            ["ERROR", 1],
+            ["TIMEOUT", 1],
+            ["No reason code", 1],
+        ]),
+    );
+    assert.equal(metrics.actionabilityRate, 1 / 3);
+    assert.equal(metrics.nonActionableRates["non-actionable — ignored"], 2 / 3);
+    assert.equal(metrics.reviewedCount, 3);
+    assert.equal(metrics.evaluated, 0);
+    assert.equal(metrics.workload, 0);
+    assert.equal(metrics.runtime, 0);
+});
+
+test("a mixed history needs a fresh review even when the previous report was ignored", async () => {
+    const mutations = await loadFixtureMutations();
+    const [first] = mutations.values();
+    first.observations[0].detectionStatus = "ignored";
+    const reviews = toReviewsMap([
+        { ...review(first.meta.id, "non-actionable — ignored"), exclusionDispute: "Check this" },
+    ]);
+    const metrics = computeMetrics(mutations, reviews);
+    assert.equal(metrics.ignored, 0);
+    assert.equal(metrics.disputed, 0);
+    assert.equal(metrics.reviewedCount, 0);
+    assert.equal(metrics.actionabilityRate, null);
+    assert.equal(metrics.evaluated, 2);
 });

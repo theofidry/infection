@@ -1,5 +1,6 @@
+import { IGNORED_CLASSIFICATION } from "../shared/classifications.ts";
 import { filterByMutator, indexMutations, parseJsonl, parseReviewsJson, summariseMutators } from "../shared/parse.ts";
-import { BAD_STATUSES } from "../shared/metrics.ts";
+import { BAD_STATUSES, hasDispute, STATUS } from "../shared/metrics.ts";
 import { selectSidebar } from "./sidebar.ts";
 import type { IndexedMutation, Observation, ObservationRecord, ReviewRecord } from "../shared/types.ts";
 import { createAutosave, persistReview, type SaveStatus } from "./autosave.ts";
@@ -101,7 +102,7 @@ function renderActiveMetrics(): void {
     }
 }
 
-const STATUS_FILTERS = new Set(["all", "unreviewed", "reviewed", "unstable"]);
+const STATUS_FILTERS = new Set(["all", "unreviewed", "reviewed", "unstable", "ignored", "disputed"]);
 
 /**
  * Reflects the active tab and the sidebar's search/status filter in the URL query string (via
@@ -175,7 +176,7 @@ function renderSidebar(): string | null {
     const list = el("mutation-list");
     list.replaceChildren();
 
-    for (const { id, meta, unstable, reviewed } of visible) {
+    for (const { id, meta, unstable, reviewed, ignored, disputed } of visible) {
         const item = document.createElement("button");
         item.type = "button";
         item.className = "m-item";
@@ -202,6 +203,11 @@ function renderSidebar(): string | null {
         loc.className = "loc";
         loc.textContent = `${shortPath(meta.source?.file)}:${meta.source?.startLine ?? "?"}`;
         item.title = (reviewed ? "Reviewed" : "Unreviewed") + (unstable ? ", unstable" : "");
+        if (ignored) {
+            const label = disputed ? "Disputed" : "Ignored";
+            item.title += `, ${label}`;
+            mutator.append(` · ${label}`);
+        }
         item.setAttribute("aria-label", `${mutator.textContent}, ${loc.textContent}, ${item.title}`);
         body.append(mutator, loc);
         item.append(marker, body);
@@ -279,6 +285,33 @@ function renderObservations(observations: Observation[]): HTMLDivElement {
         summary.append(run, status);
         details.appendChild(summary);
 
+        if (obs.detectionStatus === STATUS.IGNORED) {
+            details.open = true;
+            const exclusions = document.createElement("ul");
+            exclusions.className = "exclusions";
+            for (const exclusion of obs.exclusions ?? []) {
+                const item = document.createElement("li");
+                const source = document.createElement("code");
+                if (exclusion.source === "ignoreSourceCodeByRegex") {
+                    source.textContent = exclusion.source;
+                    const pattern = document.createElement("code");
+                    pattern.textContent = exclusion.pattern;
+                    item.append(source, " · ", pattern);
+                } else {
+                    source.textContent = exclusion.source;
+                    item.append(source, ` · line ${exclusion.line}`, " · ", exclusion.reasonCode ?? "No reason code");
+                    if (exclusion.explanation) item.append(" — ", exclusion.explanation);
+                }
+                exclusions.append(item);
+            }
+            if (!exclusions.childElementCount) {
+                const item = document.createElement("li");
+                item.textContent = "No exclusion details recorded.";
+                exclusions.append(item);
+            }
+            details.append(exclusions);
+        }
+
         if (obs.tests.length > 0) {
             const ul = document.createElement("ul");
             ul.className = "tests";
@@ -321,12 +354,14 @@ const autosave = createAutosave(persistReview, showToast);
 
 function saveReview(record: ReviewRecord, debounce: boolean): void {
     const previous = state.reviews.get(record.mutationId);
-    if (!record.classification && !previous) return;
+    if (!record.classification && (!previous || previous.classification === IGNORED_CLASSIFICATION)) return;
 
     if (record.classification) state.reviews.set(record.mutationId, record);
     else state.reviews.delete(record.mutationId);
 
-    if (record.classification !== previous?.classification) renderSidebar();
+    if (record.classification !== previous?.classification || hasDispute(record) !== hasDispute(previous)) {
+        renderSidebar();
+    }
     autosave.save(record, debounce);
 }
 
@@ -383,7 +418,7 @@ function renderDetail(mutationId: string | null, selected: Element | null): void
     obsCard.appendChild(renderObservations(mutation.observations));
     detail.appendChild(obsCard);
 
-    detail.appendChild(renderReviewForm(mutationId, state.reviews.get(mutationId), saveReview));
+    detail.appendChild(renderReviewForm(mutation, state.reviews.get(mutationId), saveReview));
 }
 
 // ---------- warnings ----------

@@ -44,6 +44,17 @@ function statusColor(status: string): string {
 
 let statusChart: Chart<"doughnut"> | undefined;
 
+function renderChips(container: HTMLElement, chips: [string, number][]): void {
+    for (const [label, count] of chips) {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        const value = document.createElement("b");
+        value.textContent = String(count);
+        chip.append(label, ": ", value);
+        container.appendChild(chip);
+    }
+}
+
 function renderStats(mutations: ReadonlyMap<string, IndexedMutation>): void {
     const stats = el("stats");
     stats.innerHTML = "";
@@ -71,15 +82,7 @@ function renderStats(mutations: ReadonlyMap<string, IndexedMutation>): void {
         }
     }
 
-    for (const [label, count] of chips) {
-        const chip = document.createElement("span");
-        chip.className = "chip";
-        const value = document.createElement("b");
-        value.textContent = String(count);
-        chip.append(label, ": ", value);
-        stats.appendChild(chip);
-    }
-
+    renderChips(stats, chips);
     renderStatusChart(counts);
 }
 
@@ -271,6 +274,21 @@ function renderMetricsGrid(gridId: string, group: "report" | "review", metrics: 
     }
 }
 
+function renderIgnoredSummary(metrics: Metrics): void {
+    const card = el("ignored-summary");
+    card.replaceChildren();
+    card.hidden = metrics.ignored === 0;
+    if (card.hidden) return;
+    const heading = document.createElement("h3");
+    heading.textContent = "Ignored mutations";
+    const counts = document.createElement("div");
+    counts.className = "stats";
+    renderChips(counts, [["Total", metrics.ignored], ["Disputed", metrics.disputed], ...metrics.ignoredByReason]);
+    const note = document.createElement("p");
+    note.textContent = "Each mutation ignored in every run counts once in the total and once per distinct reason code.";
+    card.append(heading, counts, note);
+}
+
 export function renderMetrics(
     mutations: ReadonlyMap<string, IndexedMutation>,
     reviews: ReadonlyMap<string, ReviewRecord>,
@@ -278,6 +296,7 @@ export function renderMetrics(
 ): void {
     const metrics = computeMetrics(mutations, reviews);
     renderStats(mutations);
+    renderIgnoredSummary(metrics);
     renderReviewProgress("metrics-review-progress", metrics.reviewedCount, mutations.size);
 
     el("metrics-scope-hint").textContent =

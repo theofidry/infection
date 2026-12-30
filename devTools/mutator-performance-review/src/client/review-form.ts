@@ -1,5 +1,6 @@
-import { CLASSIFICATIONS } from "../shared/classifications.ts";
-import type { ReviewRecord } from "../shared/types.ts";
+import { classificationFor } from "../shared/metrics.ts";
+import { CLASSIFICATIONS, IGNORED_CLASSIFICATION } from "../shared/classifications.ts";
+import type { IndexedMutation, ReviewRecord } from "../shared/types.ts";
 
 interface ReviewDraft {
     reviewer: string;
@@ -7,10 +8,11 @@ interface ReviewDraft {
     rationale: string;
     proposedImprovement: string;
     uncertainty: string;
+    exclusionDispute: string;
 }
 
 export function renderReviewForm(
-    mutationId: string,
+    mutation: IndexedMutation,
     existing: ReviewRecord | undefined,
     save: (record: ReviewRecord, debounce: boolean) => void,
 ): HTMLDivElement {
@@ -20,16 +22,20 @@ export function renderReviewForm(
 
     const draft: ReviewDraft = {
         reviewer: existing?.reviewer ?? "",
-        classification: existing?.classification ?? "",
+        classification: classificationFor(mutation, existing),
+        exclusionDispute: existing?.exclusionDispute ?? "",
         rationale: existing?.rationale ?? "",
         proposedImprovement: existing?.proposedImprovement ?? "",
         uncertainty: existing?.uncertainty ?? "",
     };
 
+    const ignored = draft.classification === IGNORED_CLASSIFICATION;
+
     function saveDraft(debounce: boolean) {
         save(
             {
-                mutationId,
+                mutationId: mutation.meta.id,
+                ...(ignored && { exclusionDispute: draft.exclusionDispute.trim() || null }),
                 reviewer: draft.reviewer || null,
                 classification: draft.classification,
                 rationale: draft.rationale || null,
@@ -40,55 +46,65 @@ export function renderReviewForm(
         );
     }
 
-    const group = document.createElement("fieldset");
-    const classificationLabel = document.createElement("legend");
-    classificationLabel.className = "field-label";
-    classificationLabel.innerHTML = 'Classification <span class="required-mark">(required to save)</span>';
-    group.appendChild(classificationLabel);
+    const fields: Array<[keyof ReviewDraft, string, "input" | "textarea"]> = [["reviewer", "Reviewer", "input"]];
+    if (ignored) {
+        const classification = document.createElement("strong");
+        classification.textContent = IGNORED_CLASSIFICATION;
+        const hint = document.createElement("p");
+        hint.textContent =
+            "Automatically classified. Explain any disagreement below to flag this exclusion for review. Clear the explanation to withdraw the dispute.";
+        card.append(classification, hint);
+        fields.push(["exclusionDispute", "Dispute this exclusion (optional)", "textarea"]);
+    } else {
+        const group = document.createElement("fieldset");
+        const classificationLabel = document.createElement("legend");
+        classificationLabel.className = "field-label";
+        classificationLabel.innerHTML = 'Classification <span class="required-mark">(required to save)</span>';
+        group.appendChild(classificationLabel);
 
-    const classificationList = document.createElement("div");
-    classificationList.className = "classification-list";
-    for (const c of CLASSIFICATIONS) {
-        const option = document.createElement("label");
-        option.className = "classification-option";
+        const classificationList = document.createElement("div");
+        classificationList.className = "classification-list";
+        for (const c of CLASSIFICATIONS) {
+            if (c.value === IGNORED_CLASSIFICATION) continue;
+            const option = document.createElement("label");
+            option.className = "classification-option";
 
-        const radio = document.createElement("input");
-        radio.type = "radio";
-        radio.name = "classification";
-        radio.value = c.value;
-        radio.checked = draft.classification === c.value;
-        radio.onclick = () => {
-            // A radio can't natively be unchecked by clicking it again, but that's how we support
-            // un-reviewing (clearing the mandatory classification) — so intercept a click on the
-            // already-selected option and force it back off instead of leaving it checked.
-            const wasSelected = draft.classification === c.value;
-            draft.classification = wasSelected ? "" : c.value;
-            radio.checked = !wasSelected;
-            saveDraft(false);
-        };
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "classification";
+            radio.value = c.value;
+            radio.checked = draft.classification === c.value;
+            radio.onclick = () => {
+                // A radio can't natively be unchecked by clicking it again, but that's how we support
+                // un-reviewing (clearing the mandatory classification) — so intercept a click on the
+                // already-selected option and force it back off instead of leaving it checked.
+                const wasSelected = draft.classification === c.value;
+                draft.classification = wasSelected ? "" : c.value;
+                radio.checked = !wasSelected;
+                saveDraft(false);
+            };
 
-        const text = document.createElement("span");
-        text.className = "option-text";
-        const term = document.createElement("span");
-        term.className = "term";
-        term.textContent = c.value;
-        const legend = document.createElement("span");
-        legend.className = "legend-text";
-        legend.textContent = c.description;
-        text.append(term, legend);
+            const text = document.createElement("span");
+            text.className = "option-text";
+            const term = document.createElement("span");
+            term.className = "term";
+            term.textContent = c.value;
+            const legend = document.createElement("span");
+            legend.className = "legend-text";
+            legend.textContent = c.description;
+            text.append(term, legend);
 
-        option.append(radio, text);
-        classificationList.appendChild(option);
+            option.append(radio, text);
+            classificationList.appendChild(option);
+        }
+        group.appendChild(classificationList);
+        card.append(group);
     }
-    group.appendChild(classificationList);
-    card.append(group);
-
-    const fields: Array<[keyof ReviewDraft, string, "input" | "textarea"]> = [
-        ["reviewer", "Reviewer", "input"],
+    fields.push(
         ["rationale", "Rationale", "textarea"],
         ["proposedImprovement", "Proposed improvement", "textarea"],
         ["uncertainty", "Uncertainty", "input"],
-    ];
+    );
 
     for (const [key, label, tag] of fields) {
         const field = document.createElement("div");

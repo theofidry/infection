@@ -45,11 +45,11 @@ of the review status.
 1. The report loads automatically. Pick a mutation from the sidebar — search by
    mutator, file, or mutation ID (shown in the detail header, for
    cross-referencing against the raw report), or filter to
-   unreviewed/reviewed/unstable. The source location in the detail header is a
+   unreviewed, reviewed, unstable, ignored or disputed mutations. The source location in the detail header is a
    `phpstorm://` link that jumps straight to that file and line, if PhpStorm's
    protocol handler is set up on the machine the browser is running on.
 2. Read the diff and the recorded observations (status, selected tests, process
-   output per run, collapsed by default), then record a classification,
+   output per run), then record a classification,
    rationale, proposed improvement, and uncertainty. Each option includes a
    definition.
 3. Select a classification to save the review. Select it again to remove the
@@ -71,7 +71,7 @@ of the review status.
    (P25–P75) and a line marks the median, so a bar can be read as typical or not
    rather than only as higher or lower than its neighbour. "Minimum mutations"
    drops the long tail of mutators with too little evidence to compare.
-   Syntactic validity, Instability, and the three non-actionable subcategories
+   Syntactic validity, Instability, and the non-actionable subcategories
    chart only the mutators away from target — below 100% for the first, above 0%
    for the rest — because a wall of identical bars is not a comparison; each
    says so in its heading as well as in the count of the rest.
@@ -82,6 +82,25 @@ of the review status.
    what a reload already does — `var/mutator-performance-reviews.json` is
    already the file to read, share, or join with the raw observations; open it
    directly.
+
+## Reviewing exclusions
+
+The **Ignored** filter lists mutations that Infection ignored in every run.
+Their observations open alongside the diff so you can check each annotation,
+reason code, explanation and matching regex. The tool automatically counts
+these mutations as reviewed and classifies them as `non-actionable — ignored`.
+A mutation with both ignored and evaluated runs still needs a manual review.
+
+To challenge the justification, explain why in **Dispute this exclusion**.
+The **Disputed exclusions** filter lists mutations with a saved explanation.
+Clearing that field withdraws the dispute. Neither action changes the
+classification, the developer's justification or the actionability rate.
+
+**Metrics** counts each ignored mutation once in the total and once for each
+distinct reason code across runs. For example, two annotations with the same
+code on one mutation contribute one to that code's count. A mutation with
+two different codes contributes to both counts. **No reason code** covers
+mutations with no recorded code, including regex-only exclusions.
 
 ## Development
 

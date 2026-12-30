@@ -24,6 +24,15 @@ export interface MutationMeta {
     diff: string;
 }
 
+export type Exclusion =
+    | {
+          source: "@infection-ignore" | "@infection-ignore-all";
+          line: number;
+          reasonCode: string | null;
+          explanation: string | null;
+      }
+    | { source: "ignoreSourceCodeByRegex"; pattern: string };
+
 /** One line of the raw mutator-performance JSONL report. */
 export interface ObservationRecord {
     runId: string;
@@ -31,6 +40,7 @@ export interface ObservationRecord {
     tests: TestDescription[];
     detectionStatus: string;
     decisiveProcess: DecisiveProcess | null;
+    exclusions?: Exclusion[];
 }
 
 /** An observation with the mutation metadata factored out, grouped under its mutation. */
@@ -39,6 +49,7 @@ export interface Observation {
     detectionStatus: string;
     tests: TestDescription[];
     decisiveProcess: DecisiveProcess | null;
+    exclusions?: Exclusion[];
 }
 
 export interface IndexedMutation {
@@ -46,7 +57,7 @@ export interface IndexedMutation {
     observations: Observation[];
 }
 
-/** One line of the reviews JSONL log. */
+/** A saved review keyed by mutation ID. */
 export interface ReviewRecord {
     mutationId: string;
     reviewer: string | null;
@@ -54,6 +65,7 @@ export interface ReviewRecord {
     rationale: string | null;
     proposedImprovement: string | null;
     uncertainty: string | null;
+    exclusionDispute?: string | null;
 }
 
 export interface ParseResult<T> {
@@ -78,13 +90,16 @@ export interface Metrics {
     timedObservations: number;
     repeated: number;
     unstable: number;
-    /** Reviews whose mutation is actually in the current report — excludes stale/orphaned entries. */
+    ignored: number;
+    disputed: number;
+    ignoredByReason: ReadonlyMap<string, number>;
+    /** Includes automatically classified ignored mutations. */
     reviewedCount: number;
     syntacticValidityRate: number | null;
     actionabilityRate: number | null;
     /**
      * Share of classified mutations in each non-actionable subcategory, keyed by classification
-     * value. Same denominator as actionabilityRate, so the three subcategories and the
+     * value. Same denominator as actionabilityRate, so the subcategories and the
      * actionability rate partition the classified population and sum to 1.
      */
     nonActionableRates: Readonly<Record<string, number | null>>;

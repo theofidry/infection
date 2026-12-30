@@ -1,5 +1,5 @@
 import type { IndexedMutation, Metrics, MutatorMetrics, ReviewRecord, Spread } from "./types.ts";
-import { classificationKind, NON_ACTIONABLE_CLASSIFICATIONS } from "./classifications.ts";
+import { classificationKind, IGNORED_CLASSIFICATION, NON_ACTIONABLE_CLASSIFICATIONS } from "./classifications.ts";
 import { filterByMutator, summariseMutators } from "./parse.ts";
 
 // Native Infection\Mutant\DetectionStatus values (src/Mutant/DetectionStatus.php).
@@ -22,6 +22,16 @@ export const BAD_STATUSES: ReadonlySet<string> = new Set([
     STATUS.TIMED_OUT,
     STATUS.SYNTAX_ERROR,
 ]);
+
+// A mixed history needs review. A saved automatic classification can outlive its report.
+export function classificationFor(mutation: IndexedMutation, review?: ReviewRecord): string {
+    if (mutation.observations.every((obs) => obs.detectionStatus === STATUS.IGNORED)) return IGNORED_CLASSIFICATION;
+    return review?.classification === IGNORED_CLASSIFICATION ? "" : (review?.classification ?? "");
+}
+
+export function hasDispute(review?: ReviewRecord): boolean {
+    return Boolean(review?.exclusionDispute?.trim());
+}
 
 export function computeMetrics(
     mutations: ReadonlyMap<string, IndexedMutation>,
@@ -70,24 +80,32 @@ export function computeMetrics(
     let unresolved = 0;
     let reviewedCount = 0;
 
-    for (const [mutationId, review] of reviews) {
-        // A review can outlive the mutation it was for — the report was regenerated and that
-        // mutation no longer appears, or REVIEWS_PATH was pointed at a different report. Either way
-        // it's not part of *this* report's review progress or actionability.
-        if (!mutations.has(mutationId)) continue;
+    const ignoredByReason = new Map<string, number>();
+    let disputed = 0;
+    for (const [mutationId, mutation] of mutations) {
+        const review = reviews.get(mutationId);
+        const classification = classificationFor(mutation, review);
+        if (classification === IGNORED_CLASSIFICATION) {
+            if (hasDispute(review)) disputed++;
+            const codes = new Set(
+                mutation.observations.flatMap((obs) =>
+                    (obs.exclusions ?? []).flatMap((exclusion) =>
+                        "reasonCode" in exclusion && exclusion.reasonCode ? [exclusion.reasonCode] : [],
+                    ),
+                ),
+            );
+            if (!codes.size) codes.add("No reason code");
+            for (const code of codes) ignoredByReason.set(code, (ignoredByReason.get(code) ?? 0) + 1);
+        }
 
-        // Classification is the mandatory field (see renderReviewForm() in the client) — an empty or
-        // otherwise unrecognized value isn't a completed review, even though it's a key in the file.
-        // The server now deletes a review when its classification is cleared rather than storing it
-        // empty, but a record saved before that behaviour shipped can still be sitting on disk.
-        const kind = classificationKind(review.classification);
+        const kind = classificationKind(classification);
         if (kind === null) continue;
 
         reviewedCount++;
         if (kind === "actionable") actionable++;
         else if (kind === "non-actionable") {
             nonActionable++;
-            nonActionableCounts.set(review.classification, (nonActionableCounts.get(review.classification) ?? 0) + 1);
+            nonActionableCounts.set(classification, (nonActionableCounts.get(classification) ?? 0) + 1);
         } else if (kind === "unresolved") unresolved++;
     }
 
@@ -104,6 +122,9 @@ export function computeMetrics(
         repeated,
         unstable,
         reviewedCount,
+        ignored: nonActionableCounts.get(IGNORED_CLASSIFICATION) ?? 0,
+        disputed,
+        ignoredByReason,
         syntacticValidityRate: evaluated > 0 ? (evaluated - invalid) / evaluated : null,
         actionabilityRate: classified > 0 ? actionable / classified : null,
         nonActionableRates: Object.fromEntries(
