@@ -1,7 +1,7 @@
 # Mutator Evaluation Methodology
 
 This methodology defines how to evaluate an Infection [mutator][Nomenclature] when deciding whether to add,
-change, retain, or remove it.
+change, retain, or remove it. The [glossary](#glossary) explains the research and measurement terms used here.
 
 The evaluation has three independent dimensions:
 
@@ -19,6 +19,10 @@ the remaining observations.
 
 ## Scope
 
+The time contributors can dedicate to evaluating mutators and the computational resources available to the
+project are both limited. We therefore deliberately restrict the scope of the evaluation, accepting the resulting
+limitations on what we can observe and the conclusions we can draw.
+
 We evaluate how a mutator performs in Infection on a fixed set of PHP projects. Infection's eligibility rules
 determine where the mutator can apply, and its suppression rules affect which mutants reach evaluation.
 
@@ -35,27 +39,9 @@ team. It also excludes whether the affected developer considers an actionable im
 [productive][Nomenclature], has the capacity to implement it, or chooses to do so. This decision is based on
 the difficulty of establishing a reliable process for this with our current means.
 
-There is no universal acceptance threshold. The threshold or decision rule is established before collecting
-results. If Infection adopts stable project-wide thresholds, that policy is a candidate for an
+There is no universal acceptance threshold. The threshold or [decision rule](#planning-a-study) is established
+before collecting results. If Infection adopts stable project-wide thresholds, that policy is a candidate for an
 [Architecture Decision Record](../adr/README.md).
-
-## Glossary
-
-The following terms describe how a study collects and analyses data. The [mutation testing glossary][Nomenclature]
-defines terms such as _mutator_, _mutation_ and _subject_.
-
-Suppose we want to know whether a change to a mutator improves syntactic validity across PHP projects.
-For each project, we run Infection several times with each implementation on the same revision. We randomise
-the run order, check each distinct mutation for syntax errors and compare the two validity rates for each project.
-
-| Term | Meaning | In this study |
-|---|---|---|
-| **Unit of observation** | The entity about which we record a measurement. | A mutation. We record whether its materialised code has a syntax error. |
-| **Experimental unit** | The smallest unit to which we can independently assign a condition in an experiment. | An Infection run. We choose the implementation for the whole run. |
-| **Unit of analysis** | The entity that contributes one value or comparison to the analysis. | A project. Each contributes one difference between the two validity rates. |
-
-These units depend on the question being studied. If we measure the total duration of each run, the run
-itself is the unit of observation.
 
 ## Study Populations and Records
 
@@ -79,8 +65,9 @@ Infection has already generated the mutation. It counts as generated even though
 The populations overlap. An uncovered mutation can still be checked for validity and reviewed for actionability.
 Each metric identifies the population it uses as its denominator.
 
-Each run has a distinct run ID. Within a run, the mutation ID identifies the generated mutation. Together
-these IDs distinguish repeated observations of the same mutation. The record contains at least:
+Each [run](#runs-and-observations) has a distinct run ID. Within a run, the mutation ID identifies the
+generated mutation. Together these IDs distinguish repeated observations of the same mutation. The record
+contains at least:
 
 - Run ID, PHP version, Infection version and configuration, mutator name, mutation ID, subject, and revision.
 - Source location and mutation diff.
@@ -154,7 +141,8 @@ The report retains one row per reviewed mutation:
 | `…`         | `vendor/project@…`   | Non-actionable — equivalent | Both forms return `…` | `…` |
 | `…`         | `vendor/project@…`   | Cannot determine | Domain contract is unavailable | `…` |
 
-The report includes the raw counts underlying the rate and a confidence interval appropriate to the sampling design.
+The report includes the raw counts underlying the rate and a [confidence interval](#estimates-and-comparisons)
+appropriate to the sampling design.
 It also includes the non-actionable subcategories, which indicate whether the applicability guards, duplicate
 suppression, or transformation may require reconsideration.
 
@@ -219,7 +207,7 @@ together.
 
 Detection status remains relevant to the interpretation. A killed mutant may stop at the first failing test, whereas an
 escaped mutant normally runs every selected test. Time distributions are therefore separated by status. Timeouts are
-reported as censored observations rather than ordinary durations.
+reported as [censored observations](#time-and-memory) rather than ordinary durations.
 
 Time is additive, whereas peak memory is not. Summing the peak memory of sequential mutant processes does not describe
 the memory required by the run. Per-mutant memory is compared with its matched baseline; run-level memory is the
@@ -359,14 +347,14 @@ Before the main study, we record the experimental conditions and sampling decisi
 - One revision of each project, including its tests, with fixed dependencies and extensions.
 - The PHP and Infection versions used throughout the study.
 - Fixed CPU allocation, worker count, timeout policy, and Infection configuration.
-- The sampling frame, randomisation procedure, classifications, rerun count, and exclusions.
+- The [sampling frame](#populations-and-samples), randomisation procedure, classifications, rerun count, and exclusions.
 - The actionability sample size required to achieve the desired precision.
 - The weighting applied to projects.
 - How to prepare the cache consistently before each run.
 
 Mutations within the same file, revision, and project share source code and tests, so they are not independent.
 Per-project results are published, and cross-project estimates account for clustering. The report states the
-[unit of analysis](#glossary) and includes confidence intervals rather than only point estimates.
+[unit of analysis](#units-of-observation-and-analysis) and includes confidence intervals rather than only point estimates.
 
 Comparisons use a randomised or alternating run order and paired observations from the same project revisions. They
 report absolute and relative effect sizes. Statistical significance alone does not establish practical importance.
@@ -380,9 +368,9 @@ For a validation subset reviewed independently by at least two reviewers, agreem
      {\text{mutations in the validation subset}}
 ```
 
-The report includes the raw agreement and full disagreement table. A chance-corrected statistic such as
-[Cohen's kappa][CohensKappa] may be added when its assumptions fit the number of reviewers and categories, but it
-does not replace the raw data.
+The report includes the raw agreement and full disagreement table. A [chance-corrected statistic](#review-and-agreement)
+such as [Cohen's kappa][CohensKappa] may be added when its assumptions fit the number of reviewers and
+categories, but it does not replace the raw data.
 
 Low agreement indicates that the classification rule or available context is insufficiently reproducible. In that case,
 the protocol is refined and the classification repeated; incompatible judgements are not averaged.
@@ -561,6 +549,123 @@ memory exhaustion. Both rates remain open questions and are excluded from the de
 10. <a id="ref-10"></a>Pedro Delgado-Pérez, Ana Belén Sánchez, Sergio Segura, and Inmaculada Medina-Bulo,
     "Performance Mutation Testing," _Software Testing, Verification and Reliability_, vol. 30, no. 5, 2020,
     doi: [10.1002/stvr.1728][PerformanceMutationTesting].
+
+## Glossary
+
+The [mutation testing glossary][Nomenclature] defines [mutator](nomenclature.md#mutator),
+[mutation](nomenclature.md#mutation), [mutant](nomenclature.md#mutant) and the stages of mutation analysis.
+The terms below describe how we study a mutator in Infection.
+
+### Planning a Study
+
+- A **subject** is one PHP project at the revision selected for the study. Together the subjects form the
+  **corpus**.
+- The **evaluation claim** describes what we want to establish about the mutator, for which subjects and
+  for what decision.
+- A **pilot** is a small preliminary study used to try out the procedure and estimate the work involved.
+- The **protocol** is the plan for selecting subjects, running Infection, reviewing mutations and analysing
+  results. A **protocol deviation** is a departure from that plan.
+- A **decision rule** specifies how the evidence will inform a decision. An **acceptance threshold** is a
+  numerical limit used in such a rule.
+- A **metric** quantifies one aspect of performance. For example, the syntactic validity rate measures how
+  often checked mutations produce syntactically valid code.
+
+### Units of Observation and Analysis
+
+Suppose we want to know whether a change to a mutator improves syntactic validity across PHP projects.
+For each project, we run Infection several times with each implementation on the same revision. We randomise
+the run order, check each distinct mutation for syntax errors and compare the two validity rates for each project.
+
+| Term | Meaning | In this study |
+|---|---|---|
+| **Unit of observation** | The entity about which we record a measurement. | A mutation. We record whether its materialised code has a syntax error. |
+| **Experimental unit** | The smallest unit to which we can independently assign a condition in an experiment. | An Infection run. We choose the implementation for the whole run. |
+| **Unit of analysis** | The entity that contributes one value or comparison to the analysis. | A project. Each contributes one difference between the two validity rates. |
+
+These units depend on the question being studied. If we measure the total duration of each run, the run
+itself is the unit of observation.
+
+### Runs and Observations
+
+- A **run** is one invocation of Infection on a subject with a given configuration.
+- An **observation** is a recorded result, such as a mutation's detection status in one run.
+- A **distinct mutation** is a particular change made by a mutator at a source location in a subject.
+  Seeing the same change there in five runs gives five observations of one mutation.
+- A **mutant evaluation** can involve several **evaluation attempts**. Each attempt invokes one evaluator.
+  If PHPUnit misses a mutation and PHPStan then detects it, the evaluation has two attempts.
+- The **native detection status** is the outcome Infection records before the study groups results. In the
+  example above, the final status is `killed by SA`, where SA means static analysis. A status can also explain
+  why no evaluation took place.
+- A **killed mutant** was detected by the tests or static analysis. An **escaped mutant** survived the
+  configured checks. An **uncovered mutant** has no associated tests covering its location.
+- **Outcome instability** occurs when the same mutation's status changes across runs under the same conditions.
+  A **flaky test** can pass in one run and fail in another under those conditions.
+
+### Populations and Samples
+
+- A **study population** is the full set of interest for a particular question. The **denominator** of a
+  rate is the count we divide by. For actionability, we divide the number of actionable mutations by the
+  number of [classified mutations](#study-populations-and-records).
+- The **sampling frame** is the list from which we draw a **sample**, the subset selected for study.
+  If we select 50 entries from a list of 500 distinct mutations, the **sample size** is 50.
+- **Randomisation** uses chance to make a choice, such as which mutations to review or which implementation
+  to run first.
+- **Clustering** occurs when observations within a group are related. Mutations in one file may all depend on
+  the same test, so one flaky test can affect many observations together.
+- **Stratification** separates observations into groups for sampling or analysis. Reporting execution times
+  separately for killed and escaped mutants is an example.
+- **Aggregation** combines observations into a summary. **Weighting** determines how much each observation or
+  group contributes. Averaging the project rates gives each project equal weight. Pooling the mutation counts
+  gives larger mutation sets more influence.
+
+### Review and Agreement
+
+- A **review** is one person's assessment of a mutation. Its **classification** is the
+  [category](#actionability-rate) the reviewer assigns. A reviewer who chooses `cannot determine` has
+  completed the review but left the mutation's actionability unresolved.
+- An [**actionable mutation**](nomenclature.md#actionable-mutation) reveals a justified improvement.
+  A [**productive mutation**](nomenclature.md#productive-mutation) reveals one the affected developer
+  considers worthwhile.
+- The **validation subset** contains the mutations that multiple reviewers assess independently to measure
+  [reviewer agreement](#reviewer-agreement).
+- **Raw agreement** is the proportion of those mutations for which all reviewers chose the same category.
+  **Chance-corrected agreement** accounts for how often reviewers would agree by chance given their individual
+  use of each category. [Cohen's kappa][CohensKappa] is one such measure for two reviewers.
+
+### Estimates and Comparisons
+
+- A **point estimate** is a single value calculated from a sample to estimate a population quantity.
+  If 30 of 50 randomly sampled mutations are actionable and all 50 were classified, the estimated rate is 60%.
+- An **uncertainty interval** expresses uncertainty around an estimate. A **confidence interval** is one
+  example. A 95% confidence interval uses a method that would capture the true value in about 95% of repeated
+  samples under the study's assumptions.
+- **Precision** describes how narrowly the data let us estimate a value. At the same confidence level,
+  a narrower interval indicates greater precision.
+- **Paired observations** are measurements matched on the same unit, such as the validity rates of two mutator
+  implementations on the same subject.
+- An **effect size** measures the magnitude of a difference. A rise from 60% to 75% is an absolute increase
+  of 15 percentage points and a relative increase of 25%.
+- **Statistical significance** means a result meets a statistical test's threshold for evidence against a
+  hypothesis such as no difference. **Practical importance** depends on whether the effect matters for the decision.
+
+### Time and Memory
+
+- **Wall time** measures elapsed time, including time spent waiting. Two concurrent processes can each run
+  for ten seconds while only ten seconds elapse for the user.
+- **Generation throughput** counts mutations generated per unit of time. **Evaluation workload** counts
+  test selections across mutants. Selecting the same test for three mutants counts as three selections.
+- A **matched baseline** measures the same selected tests on the original code under the same process
+  conditions as the mutant. **Nominal test time** estimates their duration by adding the individual test
+  timings and excludes process startup.
+- **Overhead** measures the difference from the baseline. **Amplification** expresses the ratio to it.
+  A six-second evaluation with a four-second baseline has two seconds of overhead and 1.5× amplification.
+- The **median** is the middle value of an ordered set, or the average of the two middle values.
+  **p95** is the 95th percentile. A p95 of three seconds means that about 95% of observations took at most
+  three seconds. **Dispersion** describes how widely those times vary.
+- A **censored observation** gives only a bound on the value of interest. When a process times out after
+  ten seconds, we know it had yet to finish at that point. Its eventual completion time is unknown.
+- **Peak resident set size** is the largest amount of physical memory occupied by a process at any one time
+  during the measurement.
 
 [Benchmarking]: benchmarking.md
 [CohensKappa]: https://doi.org/10.1177/001316446002000104
