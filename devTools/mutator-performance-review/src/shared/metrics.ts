@@ -23,11 +23,6 @@ export const BAD_STATUSES: ReadonlySet<string> = new Set([
   STATUS.SYNTAX_ERROR,
 ]);
 
-/**
- * The same formulas as WorkbookBuilder::calculateMetrics() / writeMetrics() in the PHP workbook
- * prototype (devTools/mutator-performance-workbook/src/WorkbookBuilder.php), reimplemented here as
- * the single tested source of truth now that the review tool computes its own metrics client-side.
- */
 export function computeMetrics(
   mutations: ReadonlyMap<string, IndexedMutation>,
   reviews: ReadonlyMap<string, ReviewRecord>,

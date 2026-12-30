@@ -1,7 +1,6 @@
 # Mutator performance review
 
-A review UI for classifying mutations from the append-only mutator-performance JSONL report. It replaces filling in a
-spreadsheet by hand.
+A review UI for classifying mutations from the append-only mutator-performance JSONL report.
 
 ```bash
 make mutator-performance-review
@@ -32,10 +31,8 @@ tab, so it's visible there rather than tucked away in Metrics.
    source location in the detail header is a `phpstorm://` link that jumps straight to that file and line, if PhpStorm's
    protocol handler is set up on the machine the browser is running on.
 2. Read the diff and the recorded observations (status, selected tests, process output per run, collapsed by default),
-   then record a classification, rationale, proposed improvement, and uncertainty. Classification is a radio list — term
-   plus its definition inline, restricted to the values from
-   [Mutator Evaluation Methodology](../../doc/mutator-evaluation-methodology.md#actionability-rate) — so a review can't drift from
-   the validated categories the way a free-typed spreadsheet cell can.
+   then record a classification, rationale, proposed improvement, and uncertainty. Each option includes
+   a definition.
 3. Every change is saved to `var/mutator-performance-reviews.json` as soon as you make it (selecting a classification
    saves immediately; text fields save shortly after you stop typing). A toast in the corner shows "Saving…" while the
    request is in flight and "Saved" once it lands (fading out after a couple of seconds; a failed save stays up until
@@ -84,9 +81,7 @@ devTools/mutator-performance-review/
 All parsing, indexing, and metrics computation (syntactic validity, review-driven actionability and its non-actionable
 subcategories, unresolved proportion, outcome instability, and the per-observation means the Compare tab charts)
 happens client-side, in the modules under `src/shared/`, unit-tested directly with `deno test`.
-This is deliberate: the same statistics used to exist a second time, untested, in
-`devTools/mutator-performance-workbook`'s XLSX output — see [the tooling doc](../../doc/mutator-performance-tooling.md)
-for the full rationale. The server is otherwise thin: it serves static files, reads/writes the two JSONL and JSON files
+The server is otherwise thin: it serves static files, reads/writes the two JSONL and JSON files
 (without parsing or validating their content beyond checking that a posted review has a `mutationId`), and runs the
 hot-reload watcher.
 

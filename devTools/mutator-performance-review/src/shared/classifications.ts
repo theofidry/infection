@@ -1,6 +1,3 @@
-// Ported from WorkbookBuilder::CLASSIFICATIONS (devTools/mutator-performance-workbook/src/WorkbookBuilder.php)
-// and doc/mutator-evaluation-methodology.md's Actionability Rate section, which is the source of truth for these values.
-
 export type ClassificationKind = "actionable" | "non-actionable" | "unresolved";
 
 export interface ClassificationOption {

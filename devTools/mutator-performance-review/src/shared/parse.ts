@@ -35,9 +35,8 @@ export interface MutationIndex {
 }
 
 /**
- * Groups observation records by mutation id. Unlike WorkbookBuilder, this does not throw on
- * inconsistent metadata or a duplicate run/mutation pair — a review session should stay usable
- * even when the report has a rough edge; it warns instead and keeps the first metadata seen.
+ * Groups observations by mutation ID. Warns about inconsistent metadata and keeps the first
+ * metadata seen so the reviewer can still inspect all observations.
  */
 export function indexMutations(records: readonly ObservationRecord[]): MutationIndex {
   const mutations = new Map<string, IndexedMutation>();

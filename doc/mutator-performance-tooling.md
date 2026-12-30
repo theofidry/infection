@@ -75,8 +75,8 @@ The reported runtime excludes queue time and any earlier attempts.
 
 Fields for baselines, peak resident memory, generation measurements, reviews, and derived statistics are omitted from
 the initial report. They should be added only with instrumentation or external input which gives them a defined meaning.
-The converter may add columns derived from the report, such as selected-test count, without adding them to the raw
-schema. Complete source is recovered from the recorded revision instead of being repeated for every mutation.
+The review app derives the selected-test count from the report.
+Complete source is recovered from the recorded revision instead of being repeated for every mutation.
 
 ### Sampling and Repeated Measurements
 
@@ -139,22 +139,9 @@ The canonical tests are:
 
 ## Review and Visualisation Tooling
 
-The first prototype converted the JSONL report to an XLSX workbook (`devTools/mutator-performance-workbook`), with
-generated `Mutations`, `Summary`, `Metrics`, and `Observations` sheets and an editable `Reviews` sheet for
-classification. It is functionally complete — reviewer input round-trips through validated categories, and the
-`Metrics` sheet derives rates from it — but a spreadsheet is a poor medium for reading diffs and process output:
-cells wrap and need manual resizing, and OpenSpout cannot express Excel data-validation rules, so a mistyped
-classification was still possible despite the `Lists` sheet documenting the accepted values.
-
-`devTools/mutator-performance-review` replaces the workbook as the review-authoring surface. The first iteration
-of this replacement was a single self-contained static HTML file — no server, no build step, no dependency,
-opened directly from disk. It solved the spreadsheet's ergonomics problem, but raised a different one: its metrics
-(syntactic validity, actionability, instability) reimplemented `WorkbookBuilder::calculateMetrics()`'s formulas a
-second time, in JavaScript, with no test coverage of its own — exactly the kind of duplication that drifts out of
-sync silently. The tool was rebuilt as a small Deno/TypeScript application in the same directory, run locally with
-`docker compose` (`make mutator-performance-review`), so the statistics have exactly one implementation and it is
-tested. The following decisions were made for this iteration and are expected to be revisited once the tool is
-used on a real corpus:
+Run `make mutator-performance-review` to start the [review app](../devTools/mutator-performance-review/README.md)
+with Docker Compose. Reviewers can inspect diffs and process output, classify mutations and compare metrics
+across mutators.
 
 - **Client computes, server persists.** The Deno server is a thin, mostly logic-free layer: it serves the static
   client assets and exposes `GET /api/report` and `GET`/`POST /api/reviews`, reading and writing the report and
@@ -171,14 +158,14 @@ used on a real corpus:
   corrupt it, and a file that fails to parse on read is surfaced as an error rather than silently treated as empty
   — silently discarding it would mean the very next successful save overwrites it, losing every prior review. The
   trade-off against the report's append-only approach: concurrent writers could still race (last write wins), but
-  this is explicitly a single-reviewer local tool (see "Scope is deliberately narrow" below).
+  this is explicitly a single-reviewer local tool (see "Single reviewer" below).
 - **Validated classification through the interface, not data-validation.** The six classification values are a radio
   list (each option showing its term and definition inline, sourced from the same `CLASSIFICATIONS` constant used
   for the metrics math) rather than a free-text field, so an invalid or misspelled classification is not
-  structurally possible. This directly replaces the dropdown OpenSpout could not provide.
+  structurally possible.
 - **Reviews are keyed by mutation ID, not by run ID.** Actionability is a property of the generated mutation, not of
   a specific execution, so reviewing the same mutation once is sufficient regardless of how many runs observed it.
-  This matches the workbook's one-row-per-mutation `Reviews` sheet. Each record carries the reviewer's name, so
+  Each record carries the reviewer's name, so
   independent reviews from different reviewers can still be joined and compared downstream by `mutationId` and
   `reviewer` — the tool itself does not merge them, and there is no `Assignments` mechanism yet.
 - **Docker Compose, the first long-running service in this repo.** Every existing `docker-compose.yml` service
@@ -198,11 +185,8 @@ used on a real corpus:
   the SSE connection drops and later reconnects, which covers the case hot-reloading the client bundle alone can't:
   the server process itself restarting (e.g. after a `Dockerfile` or `server.ts` change forces a full
   `docker compose up --build`).
-- **Per-mutator views compute nothing new.** The Metrics tab scopes to one mutator and the Compare tab charts one bar
-  per mutator, but both go through the unchanged `computeMetrics()`; scoping narrows the *mutation map* it is given
-  (`filterByMutator()`), so a per-mutator figure is by construction the same formula over a smaller population. This
-  is the same reason the tool was rebuilt out of the workbook in the first place: a second implementation of a
-  statistic drifts out of sync silently.
+- **Per-mutator views.** The Metrics and Compare tabs both use `filterByMutator()` to select mutations
+  and `computeMetrics()` to apply the same formulas to each mutator and to the full report.
 - **The non-actionable subcategories share the actionability denominator.** The current tool charts
   equivalent, redundant and irrelevant or arid mutations as shares of all classified mutations. The cards
   come from `NON_ACTIONABLE_CLASSIFICATIONS`. The [classification options](#actionability-reviews) still
@@ -234,14 +218,8 @@ used on a real corpus:
   nothing classified has no denominator for that metric; it is left out of the chart and named underneath it instead of
   being drawn as a zero-length bar. Every bar's label carries the mutator's mutation count, because 100% validity over
   3 mutations and over 300 are the same bar otherwise, and a "minimum mutations" filter drops the tail outright.
-- **Scope is deliberately narrow.** This pass reproduces the review workflow only. It does not reproduce the
-  workbook's generated `Mutations`, `Summary`, or `Observations` tables beyond a small stats strip; browsing a
-  mutation's full observation history happens inline in the review pane instead of a separate sheet. There is no
-  concurrency control or authentication — this is a single-reviewer local devtool.
-
-Both tools currently exist side by side. The workbook's read-only views are not yet superseded; only its `Reviews`
-sheet — the part a developer had to fill in by hand — has a replacement, and its `Metrics` sheet, which the review
-tool now reports both report-wide, per mutator, and across mutators.
+- **Single reviewer.** The app shows each mutation’s observation history in the review pane. It runs locally
+  without authentication or concurrency control.
 
 ## Measurement Limitations
 
@@ -345,6 +323,6 @@ The initial report leaves gaps in the evidence needed for the
    memory, mutant and baseline peak resident memory, and identifiers needed to match repeated observations.
 8. Add [reason codes and `--with-ignored`](#reporting-ignored-mutations) and expose the exclusions in the
    JSONL report and review tool. Verify that ignored mutations produce records without evaluation attempts.
-9. Exercise the complete workflow on a convenient Infection subset and refine the record format, workbook layout,
+9. Exercise the complete workflow on a convenient Infection subset and refine the record format, review interface,
    validation, and review process as practical problems emerge. Stabilise the protocol and report format only before a
    real corpus study needs reproducible results.
