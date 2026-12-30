@@ -1,0 +1,18 @@
+{
+    "$schema": "../../../../resources/schema.json",
+    "bootstrap": "src/Delivery.php",
+    "source": {
+        "directories": ["src", "phpunit-only"]
+    },
+    "phpUnit": {
+        "customPath": "../../../../vendor/bin/phpunit"
+    },
+    "phpStan": {
+        "customPath": "../../../../vendor/bin/phpstan"
+    },
+    "mutators": {
+        "MatchArmRemoval": true
+    },
+    "timeout": 10,
+    "minMsi": 100
+}

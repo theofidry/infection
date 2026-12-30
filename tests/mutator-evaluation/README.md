@@ -1,0 +1,90 @@
+# Mutator evaluation
+
+The [evaluation methodology](../../doc/mutator-evaluation-methodology.md) calls for separate runs
+for each mutator and evaluator. Start with `UnwrapArrayValues` and `MatchArmRemoval` on these two subjects.
+
+| Subject | Source and tests | Revision |
+| --- | --- | --- |
+| Brick Money | `corpus/brick-money/project` | Git submodule pinned by this repository |
+| Infection | This repository's `src/` and `tests/phpunit/` | Current checkout |
+
+Use a clean checkout and record `git rev-parse HEAD` and `git submodule status` before collecting
+observations. Keep the same revisions and lock files for all repetitions. Each project uses its own
+versions of PHPUnit and PHPStan.
+
+## Verify the controls
+
+The [controls](../../doc/mutator-evaluation-methodology.md#preparing-the-control-project) use the
+repository's locked dependencies. From the repository root, run the following with Bash, `jq` and
+a PHP coverage driver available.
+
+```sh
+composer install
+tests/mutator-evaluation/control/verify
+```
+
+| Control | Shared by PHPUnit and PHPStan | Additional PHPUnit cases |
+| --- | --- | --- |
+| `UnwrapArrayValues` | Returning an associative array or a filtered array with gaps violates a `list<string>` return type. | Exporting a JSON array and a positionally indexed row requires consecutive numeric keys. |
+| `MatchArmRemoval` | Each of three delivery methods needs a fee. Removing any arm makes the enum match incomplete. | The shipping zone depends on three grouped countries, one separate country and a default destination. |
+
+PHPUnit covers `src/` and `phpunit-only/`. The latter contains scenarios where a type check alone
+cannot establish the full behaviour. The verifier runs Infection with `--with-uncovered` and checks
+that PHPUnit kills all four array mutants and all eight match mutants. One additional call in
+`RecipientExport::names()` has the exclusion reason `EQUIVALENT` because `array_keys()` already returns
+a list. The annotation suppresses that mutation during generation.
+
+PHPStan checks the original `src/` at maximum level. The verifier then extracts each shared mutant
+from Infection's JSON report and analyses it as a standalone file. This works because each control's
+`src/` contains one self-contained file. The two array mutants must each produce `return.type` and
+the three enum mutants must each produce `match.unhandled`. These checks verify the controls only.
+Keep their results separate from corpus measurements.
+
+## Prepare the corpus projects
+
+Run the commands below from the Infection repository root. You need a coverage driver for mutation
+testing. Brick Money's PHPUnit bootstrap requires `intl`, and its database tests use `pdo_sqlite`
+with an in-memory database.
+
+```sh
+composer install
+money=tests/mutator-evaluation/corpus/brick-money
+git submodule update --init -- "$money/project"
+cp "$money/composer.lock" "$money/project/composer.lock"
+composer install --working-dir="$money/project"
+```
+
+Brick Money ignores its lock file. We keep a copy next to the submodule so subsequent installations
+resolve to the same versions. Its source, tests and evaluator configurations need no patches.
+
+## Check the original code
+
+```sh
+(
+    cd tests/mutator-evaluation/corpus/brick-money/project || exit 1
+    vendor/bin/phpunit
+    vendor/bin/phpstan analyse
+)
+vendor/bin/phpunit
+make phpstan
+```
+
+## Run a PHPUnit pilot
+
+Each subject has a dedicated Infection configuration. Run the Infection executable from the subject's
+working directory so it finds the subject's dependencies.
+
+```sh
+(
+    cd tests/mutator-evaluation/corpus/brick-money/project || exit 1
+    ../../../../../bin/infection -c ../infection.json5 --mutators=UnwrapArrayValues --threads=1 --with-uncovered
+)
+bin/infection -c tests/mutator-evaluation/corpus/infection/infection.json5 --mutators=UnwrapArrayValues --threads=1 --with-uncovered
+```
+
+The reports append to `var/mutator-evaluation/brick-money.jsonl` and `var/mutator-evaluation/infection.jsonl`.
+Keep repetitions together. Move each report to a unique filename before switching to `MatchArmRemoval`
+or changing the study conditions.
+
+These commands exercise the pilot workflow. Infection cannot yet run PHPStan as the sole evaluator
+or include mutations suppressed by annotations. See the [tooling limitations](../../doc/mutator-performance-tooling.md#measurement-limitations).

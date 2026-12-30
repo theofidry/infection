@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+cd "$(dirname "$0")"
+root=$(cd ../../.. && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+verify_control() (
+    local project=$1 total=$2 shared=$3 diagnostic=$4
+    local report="$scratch/$project.json"
+    local phpstan="$root/vendor/bin/phpstan"
+    cd "$project"
+
+    "$phpstan" analyse --no-progress
+    "$root/bin/infection" --with-uncovered --no-progress --no-interaction --logger-json="$report"
+
+    # Every generated mutant must be killed by PHPUnit, including those outside the PHPStan control.
+    jq -er --arg source "$PWD/src/" --argjson total "$total" --argjson shared "$shared" '
+        [.killed[] | select(.mutator.originalFilePath | startswith($source))] as $mutants |
+        if .stats.totalMutantsCount == $total and .stats.killedCount == $total and ($mutants | length) == $shared
+        then $mutants[].id
+        else error("Expected \($total) PHPUnit kills, including \($shared) shared mutants")
+        end
+    ' "$report" > "$scratch/ids"
+
+    # PHPStan normally sees only escapes. Check each shared mutant in isolation instead.
+    while read -r id; do
+        local mutant="$scratch/$id.php"
+        jq -r --arg id "$id" '.killed[] | select(.id == $id) | .mutator.mutatedSourceCode' "$report" > "$mutant"
+        local status=0
+        "$phpstan" analyse --no-progress --error-format=json "$mutant" \
+            > "$scratch/analysis.json" 2> "$scratch/analysis.log" || status=$?
+        if [[ $status != 1 ]] || ! jq -e --arg expected "$diagnostic" '
+            .errors == [] and [.files[].messages[].identifier] == [$expected]
+        ' "$scratch/analysis.json" >/dev/null; then
+            echo "$project expected $diagnostic for mutant $id" >&2
+            cat "$scratch/analysis.log" "$scratch/analysis.json" >&2
+            exit 1
+        fi
+        echo "$project $id $diagnostic"
+    done < "$scratch/ids"
+)
+
+verify_control unwrap-array-values 4 2 return.type
+verify_control match-arm-removal 8 3 match.unhandled

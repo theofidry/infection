@@ -1,3 +1,6 @@
 [submodule "tests/benchmark/Tracing/benchmark-source"]
 	path = tests/benchmark/Tracing/benchmark-source
 	url = https://github.com/infection/benchmark-source.git
+[submodule "tests/mutator-evaluation/corpus/brick-money/project"]
+	path = tests/mutator-evaluation/corpus/brick-money/project
+	url = https://github.com/brick/money.git

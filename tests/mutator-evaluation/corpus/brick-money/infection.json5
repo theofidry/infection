@@ -1,0 +1,15 @@
+{
+    "$schema": "../../../../resources/schema.json",
+    "source": {
+        "directories": ["project/src"]
+    },
+    "phpUnit": {
+        "configDir": "project"
+    },
+    "phpStan": {
+        "configDir": "project"
+    },
+    "logs": {
+        "mutatorPerformance": "../../../../var/mutator-evaluation/brick-money.jsonl"
+    }
+}

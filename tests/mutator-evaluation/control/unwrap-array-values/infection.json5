@@ -1,0 +1,17 @@
+{
+    "$schema": "../../../../resources/schema.json",
+    "source": {
+        "directories": ["src", "phpunit-only"]
+    },
+    "phpUnit": {
+        "customPath": "../../../../vendor/bin/phpunit"
+    },
+    "phpStan": {
+        "customPath": "../../../../vendor/bin/phpstan"
+    },
+    "mutators": {
+        "UnwrapArrayValues": true
+    },
+    "timeout": 10,
+    "minMsi": 100
+}
