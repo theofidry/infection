@@ -16,17 +16,17 @@ readonly -a ALLOWED_MUTATORS=(UnwrapArrayValues MatchArmRemoval)
 # Print the command's purpose, arguments and defaults.
 usage() {
     cat <<EOF
-Usage: run-pilot [--mutator NAME] [--report-dir DIR] [ROUNDS]
+Usage: run-evaluation [--mutator NAME] [--report-dir DIR] [ROUNDS]
 
 Evaluate mutations in Brick Money and Infection with PHPUnit and PHPStan.
 Each round runs both test frameworks on both projects for each selected mutator.
-With no arguments, show this help. Use run-pilot 1 to run one full round.
+With no arguments, show this help. Use run-evaluation 1 to run one full round.
 
   ROUNDS            Positive number of rounds (default: 1).
   --mutator NAME    Run one mutator (default: all).
                     Allowed values: ${ALLOWED_MUTATORS[*]}
   --report-dir DIR  Write to DIR (absolute or relative to the current directory).
-                    Reruns replace pilot results and keep manual reviews.
+                    Reruns replace evaluation results and keep manual reviews.
                     Default: a new directory under $REPORTS_DIR/.
   -h, --help        Show this help and exit.
 EOF
@@ -69,7 +69,7 @@ clean_series() (
     done
 )
 
-# Remove generated files from a previous pilot in $1, keeping reviews and unrelated files.
+# Remove generated files from a previous evaluation in $1, keeping reviews and unrelated files.
 clean_report() (
     local subject test_framework mutator dir
 
@@ -85,7 +85,7 @@ clean_report() (
     if [[ ! -f settings.json || -L settings.json ]] ||
         ! jq -e '.repetitions > 0 and (.extensions | type == "array") and has("infection")' settings.json >/dev/null 2>&1 ||
         [[ -n $(find . -type l -print -quit) ]]; then
-        usage_error "Expected an empty directory or a pilot without symbolic links: $1"
+        usage_error "Expected an empty directory or an evaluation directory without symbolic links: $1"
     fi
 
     rm -f runs.jsonl
@@ -209,18 +209,18 @@ if [[ -n $report_dir ]]; then
 else
     mkdir -p "$base"
 
-    output=$(mktemp -d "$base/pilot-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
+    output=$(mktemp -d "$base/evaluation-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
 fi
 
-if ! mkdir "$output/.run-pilot.lock"; then
-    usage_error "Cannot lock $output. Check whether another pilot is running."
+if ! mkdir "$output/.run-evaluation.lock"; then
+    usage_error "Cannot lock $output. Check whether another evaluation is running."
 fi
 
-trap 'rmdir "$output/.run-pilot.lock"' EXIT
+trap 'rmdir "$output/.run-evaluation.lock"' EXIT
 
 clean_report "$output"
 
-echo "Pilot reports: $output"
+echo "Evaluation report: $output"
 
 # Print the project's revision, working tree changes, lock file hash and test framework versions as JSON.
 # $1 is the absolute path to the project root.

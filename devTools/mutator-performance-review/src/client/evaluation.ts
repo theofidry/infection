@@ -38,28 +38,28 @@ function selectValue(id: string, values: string[], preferred: string, label = (v
     return select.value;
 }
 
-export function setupPilot(series: Series[], activate: (report: Series, mutationId?: string) => void): void {
-    el("pilot-controls").hidden = false;
+export function setupEvaluation(series: Series[], activate: (report: Series, mutationId?: string) => void): void {
+    el("evaluation-controls").hidden = false;
     el("report-compare").hidden = true;
-    el("pilot-compare").hidden = false;
+    el("evaluation-compare").hidden = false;
     el("metrics-scope").hidden = true;
 
     function choose(preferred: string[], mutationId?: string) {
         const project = selectValue(
-            "pilot-project",
+            "evaluation-project",
             series.map((s) => s.project),
             preferred[0],
         );
         const candidates = series.filter((s) => s.project === project);
         const testFramework = selectValue(
-            "pilot-test-framework",
+            "evaluation-test-framework",
             candidates.map((s) => s.testFramework),
             preferred[1],
             testFrameworkName,
         );
         const reports = candidates.filter((s) => s.testFramework === testFramework);
         const mutator = selectValue(
-            "pilot-mutator",
+            "evaluation-mutator",
             reports.map((s) => s.mutator),
             preferred[2],
         );
@@ -75,8 +75,10 @@ export function setupPilot(series: Series[], activate: (report: Series, mutation
         );
     }
 
-    el("pilot-controls").addEventListener("change", () => {
-        choose(["project", "test-framework", "mutator"].map((name) => el<HTMLSelectElement>(`pilot-${name}`).value));
+    el("evaluation-controls").addEventListener("change", () => {
+        choose(
+            ["project", "test-framework", "mutator"].map((name) => el<HTMLSelectElement>(`evaluation-${name}`).value),
+        );
     });
     const wanted = new URL(location.href).searchParams.get("series");
     choose((series.find((s) => s.key === wanted) ?? series[0]).key.split("/"));
@@ -92,7 +94,7 @@ function statuses(mutation: IndexedMutation): string {
 }
 
 function renderComparison(reports: Series[], review: (target: Series, id: string) => void): void {
-    const container = el("pilot-compare");
+    const container = el("evaluation-compare");
     const mutations = new Map<string, IndexedMutation>();
     for (const report of reports) {
         for (const [id, mutation] of report.mutations) mutations.set(id, mutation);
@@ -106,7 +108,7 @@ function renderComparison(reports: Series[], review: (target: Series, id: string
     description.textContent =
         "Select an outcome to review that mutation. A dash means the test framework has no observation for that ID.";
     const table = document.createElement("table");
-    table.className = "pilot-outcomes";
+    table.className = "evaluation-outcomes";
     const heading = table.createTHead().insertRow();
     for (const label of ["Mutation", ...reports.map((s) => testFrameworkName(s.testFramework))]) {
         const th = document.createElement("th");

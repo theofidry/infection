@@ -27,15 +27,15 @@ return to that report or use **Change report** to reopen the picker.
 - **Standalone reports** are JSONL files directly under `reports/`. To generate
   one, set `logs.mutatorPerformance` to a JSONL path in that directory. For a report
   named `example.jsonl`, the app saves reviews in `example-reviews.json`.
-- **Pilots** are directories directly under `reports/` containing `runs.jsonl`.
-  [`run-pilot`](../../tests/mutator-evaluation/README.md#run-the-pilot) creates
-  them there automatically. To import an earlier pilot, copy its whole directory.
+- **Evaluation reports** are directories directly under `reports/` containing `runs.jsonl`.
+  [`run-evaluation`](../../tests/mutator-evaluation/README.md#run-an-evaluation) creates
+  them there automatically. To import an earlier evaluation, copy its whole directory.
 
 Refresh the picker after adding reports. The server can stay running.
 
-## Review a pilot
+## Review an evaluation
 
-A **Test Framework** is any tool Infection uses to evaluate mutants. In the pilot,
+A **Test Framework** is any tool Infection uses to evaluate mutants. In the current setup,
 PHPUnit runs tests and PHPStan analyses the code. Each has its own results and reviews.
 
 The app reads `runs.jsonl` and loads each distinct series once.

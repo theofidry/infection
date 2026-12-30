@@ -142,12 +142,12 @@ The canonical tests are:
 Run `make mutator-performance-review` to start the [review app](../devTools/mutator-performance-review/README.md)
 with Docker Compose. Reviewers can inspect diffs and process output, classify mutations and compare metrics
 across mutators. The [report picker](../devTools/mutator-performance-review/README.md#select-a-report)
-lists standalone JSONL files and pilot directories under `devTools/mutator-performance-review/var/reports/`.
-Selecting a pilot loads all series listed in its `runs.jsonl`. In pilot mode, Compare aligns test framework
+lists standalone JSONL files and evaluation directories under `devTools/mutator-performance-review/var/reports/`.
+Selecting an evaluation loads all series listed in its `runs.jsonl`. Compare aligns test framework
 outcomes by mutation ID within a project and mutator. Each series stores its own `reviews.json`.
 
 - **Client computes, server persists.** Vite serves the browser application. Hono handles
-  `GET /api/reports`, `GET /api/pilot`, `GET /api/report` and `GET` and `POST /api/reviews` on Node.js. The browser parses the report,
+  `GET /api/reports`, `GET /api/evaluation`, `GET /api/report` and `GET` and `POST /api/reviews` on Node.js. The browser parses the report,
   indexes mutations and computes metrics using the TypeScript modules in `src/shared/`.
   Vitest covers these modules and the API routes.
 - **Reviews are a JSON object, not a JSONL log — unlike the report.** The report is append-only because a repeated

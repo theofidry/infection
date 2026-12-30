@@ -7,7 +7,7 @@ import { createAutosave, type SaveStatus } from "./autosave.ts";
 import { el, renderReviewProgress } from "./dom.ts";
 import { renderCompare, renderMetrics } from "./metrics-view.ts";
 import { persistReview, seriesUrl, reportName, showReports } from "./reports.ts";
-import { setupPilot, type Report, type Series } from "./pilot.ts";
+import { setupEvaluation, type Report, type Series } from "./evaluation.ts";
 import { renderReviewForm } from "./review-form.ts";
 
 interface State {
@@ -490,7 +490,7 @@ async function init(): Promise<void> {
 
     el("current-report").hidden = false;
     el("report-name").textContent = reportName;
-    const response = await fetch(seriesUrl("pilot"));
+    const response = await fetch(seriesUrl("evaluation"));
     if (!response.ok) throw new Error(await response.text());
     const keys: string[] | null = await response.json();
     if (keys === null) {
@@ -498,7 +498,7 @@ async function init(): Promise<void> {
         return;
     }
     if (!keys.length) {
-        showEmptyState("This pilot has no completed series.");
+        showEmptyState("This evaluation has no completed series.");
         return;
     }
     const reports = await Promise.allSettled(
@@ -517,7 +517,7 @@ async function init(): Promise<void> {
         showEmptyState(failures.join(" "));
         return;
     }
-    setupPilot(available, (series, mutationId) => {
+    setupEvaluation(available, (series, mutationId) => {
         state.series = series.key;
         state.mutatorScope = "";
         if (mutationId) {

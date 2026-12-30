@@ -1,10 +1,10 @@
 import type { ReportEntry, ReviewRecord } from "../shared/types.ts";
 import { el } from "./dom.ts";
-import { testFrameworkName } from "./pilot.ts";
+import { testFrameworkName } from "./evaluation.ts";
 
 export const reportName = new URL(location.href).searchParams.get("report");
 
-export function seriesUrl(resource: "pilot" | "report" | "reviews", series?: string): string {
+export function seriesUrl(resource: "evaluation" | "report" | "reviews", series?: string): string {
     if (!reportName) throw new Error("Select a report first");
     const params = new URLSearchParams({ report: reportName });
     if (series) params.set("series", series);
@@ -29,7 +29,12 @@ function describeReport(entry: ReportEntry): string {
         return [project, testFrameworkName(testFramework), mutator];
     });
     const dimensions = [0, 1, 2].map((index) => [...new Set(parts.map((values) => values[index]))].join(", "));
-    return ["Pilot", ...dimensions, `${entry.rounds} round${entry.rounds === 1 ? "" : "s"}`, `${parts.length} series`]
+    return [
+        "Evaluation",
+        ...dimensions,
+        `${entry.rounds} round${entry.rounds === 1 ? "" : "s"}`,
+        `${parts.length} series`,
+    ]
         .filter(Boolean)
         .join(" · ");
 }
@@ -40,7 +45,7 @@ export async function showReports() {
     const entries: ReportEntry[] = await response.json();
     if (!entries.length) {
         el("empty-state-message").textContent =
-            "No reports yet. Add a JSONL file or pilot directory to devTools/mutator-performance-review/var/reports/ and reload.";
+            "No reports yet. Add a JSONL file or evaluation directory to devTools/mutator-performance-review/var/reports/ and reload.";
         return;
     }
     const list = el("report-list");

@@ -61,51 +61,55 @@ composer install --working-dir="$money/project"
 Brick Money ignores its lock file. We keep a copy next to the submodule so subsequent installations
 resolve to the same versions. Its source, tests and test framework configurations need no patches.
 
-## Run the pilot
+## Run an evaluation
+
+Use the same runner for a small [pilot](../../doc/mutator-evaluation-methodology.md#3-pilot)
+and a full corpus evaluation.
 
 After preparing both projects, run one round from the repository root with Bash, Git, PHP and `jq`
 available. By default, one round runs all eight combinations of project, test framework and mutator.
 
 ```sh
-tests/mutator-evaluation/run-pilot 1
+tests/mutator-evaluation/run-evaluation 1
 ```
 
 Run without arguments or with `--help` to see the options. To run one mutator on both projects with both test frameworks,
 pass `--mutator UnwrapArrayValues` or `--mutator MatchArmRemoval`.
 
-Use `--report-dir` to name the pilot directory. The path can be absolute or relative to
+Use `--report-dir` to name the evaluation directory. The path can be absolute or relative to
 the current working directory.
-For example, the following command creates a pilot named `match-arms` in the review tool's picker.
+For example, the following command creates an evaluation named `match-arms` in the review tool's picker.
 
 ```sh
-tests/mutator-evaluation/run-pilot --mutator MatchArmRemoval \
+tests/mutator-evaluation/run-evaluation --mutator MatchArmRemoval \
     --report-dir devTools/mutator-performance-review/var/reports/match-arms
 ```
 
-**Reusing a pilot directory replaces its results.** The runner clears the previous run list,
+**Reusing an evaluation directory replaces its results.** The runner clears the previous run list,
 observations, generated configurations, summaries and logs, including those for mutators
 omitted from the new run. It keeps manual `reviews.json` files. Choose a new directory to keep
 the previous observations or to start with independent reviews. The runner refuses to clean
-unrelated directories or pilots containing symbolic links.
+unrelated directories or evaluations containing symbolic links.
 
 For repeated observations, pass the number of complete rounds. For example, the following command
-starts a fresh pilot with three observations per mutation if all rounds generate the same population.
+starts a fresh evaluation with three observations per mutation if all rounds generate the same population.
 
 ```sh
-tests/mutator-evaluation/run-pilot 3
+tests/mutator-evaluation/run-evaluation 3
 ```
 
 The runner uses one worker and reuses the project caches. Even rounds run in reverse order.
 Each invocation of Infection checks the original project with the selected test framework before
 evaluating mutants. PHPUnit includes uncovered code. PHPStan runs with `--static-analysis-only`.
-Both include ignored mutations. A failed command stops the pilot and leaves the logs for diagnosis.
+Both include ignored mutations. A failed command stops the evaluation and leaves the logs for diagnosis.
 
 ### Inspect the results
 
-The runner prints the pilot directory. By default it creates a unique directory under
-`devTools/mutator-performance-review/var/reports/`. The picker lists pilots directly under
-that directory. If you choose another location, copy the pilot there to review it.
-The following files describe the pilot and its results.
+The runner prints the evaluation directory. By default it creates
+`evaluation-<timestamp>-<suffix>` under `devTools/mutator-performance-review/var/reports/`.
+The picker recognises evaluation directories by their `runs.jsonl` file, regardless of the
+directory name. If you choose another location, copy the directory there to review it.
+The following files describe the evaluation and its results.
 
 | File | Contents |
 | --- | --- |
@@ -129,9 +133,9 @@ Start the review tool from the repository root.
 make mutator-performance-review
 ```
 
-Open <http://localhost:8000> and select the pilot by its directory name.
+Open <http://localhost:8000> and select the evaluation by its directory name.
 Choose a project and mutator, then open **Compare** to see PHPUnit and PHPStan outcomes
-side by side. Selecting an outcome opens its [review](../../devTools/mutator-performance-review/README.md#review-a-pilot).
+side by side. Selecting an outcome opens its [review](../../devTools/mutator-performance-review/README.md#review-an-evaluation).
 The app saves edits in `reviews.json` in the corresponding series directory.
 
 Use one round to check the workflow. See the [tooling limitations](../../doc/mutator-performance-tooling.md#missing-observations)

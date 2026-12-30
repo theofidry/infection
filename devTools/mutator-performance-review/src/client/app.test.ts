@@ -33,7 +33,7 @@ async function load({
     query = "",
     report = sample,
     catalog = null as ReportEntry[] | null,
-    pilot = null as Record<string, string | null> | null,
+    evaluation = null as Record<string, string | null> | null,
     destinations = [] as string[],
     reviews = "{}",
     reportStatus = 200,
@@ -59,14 +59,14 @@ async function load({
         const request = new URL(url, location.href);
         expect(request.searchParams.get("report")).toBe("study");
         url = request.pathname;
-        if (url === "/api/pilot") return Response.json(pilot ? Object.keys(pilot) : null);
+        if (url === "/api/evaluation") return Response.json(evaluation ? Object.keys(evaluation) : null);
         const series = request.searchParams.get("series");
-        if (series && pilot) {
+        if (series && evaluation) {
             if (init) destinations.push(series);
             if (url === "/api/report")
-                return pilot[series] === null
+                return evaluation[series] === null
                     ? new Response("Missing report", { status: 404 })
-                    : new Response(pilot[series]);
+                    : new Response(evaluation[series]);
         }
         if (url === "/api/report") return new Response(report, { status: reportStatus });
         if (url !== "/api/reviews") throw new Error(`Unexpected request for ${url}`);
@@ -646,101 +646,101 @@ const unit = "brick-money/phpunit/Plus";
 const stan = "brick-money/phpstan/Plus";
 const [escaped, killed, other] = sample.split("\n");
 
-test("pilot restores the selected series and limits choices to available combinations", async () => {
+test("evaluation restores the selected series and limits choices to available combinations", async () => {
     await load({
         query: `?tab=metrics&series=${stan}`,
-        pilot: { [unit]: escaped, [stan]: [escaped, killed].join("\n"), "infection/phpunit/TrueValue": other },
+        evaluation: { [unit]: escaped, [stan]: [escaped, killed].join("\n"), "infection/phpunit/TrueValue": other },
     });
-    expect(texts("#pilot-test-framework option")).toEqual(["PHPUnit", "PHPStan"]);
-    expect(el<HTMLSelectElement>("pilot-test-framework").value).toBe("phpstan");
+    expect(texts("#evaluation-test-framework option")).toEqual(["PHPUnit", "PHPStan"]);
+    expect(el<HTMLSelectElement>("evaluation-test-framework").value).toBe("phpstan");
     expect(texts("#stats .chip")).toEqual(["Runs: 2", "Mutations: 1"]);
     expect(el("metrics-scope").hidden).toBe(true);
-    change("pilot-project", "infection");
-    expect(texts("#pilot-test-framework option")).toEqual(["PHPUnit"]);
-    expect(texts("#pilot-mutator option")).toEqual(["TrueValue"]);
+    change("evaluation-project", "infection");
+    expect(texts("#evaluation-test-framework option")).toEqual(["PHPUnit"]);
+    expect(texts("#evaluation-mutator option")).toEqual(["TrueValue"]);
     expect(new URL(location.href).searchParams.get("series")).toBe("infection/phpunit/TrueValue");
     expect(texts("#stats .chip")).toEqual(["Runs: 1", "Mutations: 1"]);
 });
 
-test("pilot disables only the dropdowns with a single choice as the test framework changes", async () => {
-    await load({ pilot: { [unit]: escaped, [stan]: killed, "brick-money/phpunit/TrueValue": other } });
-    const project = el<HTMLSelectElement>("pilot-project");
-    const testFramework = el<HTMLSelectElement>("pilot-test-framework");
-    const mutator = el<HTMLSelectElement>("pilot-mutator");
+test("evaluation disables only the dropdowns with a single choice as the test framework changes", async () => {
+    await load({ evaluation: { [unit]: escaped, [stan]: killed, "brick-money/phpunit/TrueValue": other } });
+    const project = el<HTMLSelectElement>("evaluation-project");
+    const testFramework = el<HTMLSelectElement>("evaluation-test-framework");
+    const mutator = el<HTMLSelectElement>("evaluation-mutator");
 
     expect(project.disabled).toBe(true);
     expect(testFramework.disabled).toBe(false);
     expect(mutator.disabled).toBe(false);
 
-    change("pilot-test-framework", "phpstan");
+    change("evaluation-test-framework", "phpstan");
     expect(mutator.disabled).toBe(true);
 
-    change("pilot-test-framework", "phpunit");
+    change("evaluation-test-framework", "phpunit");
     expect(mutator.disabled).toBe(false);
 });
 
 test("switching series flushes a pending edit to its original test framework for a shared ID", async () => {
     const destinations: string[] = [];
-    const posts = await load({ pilot: { [unit]: escaped, [stan]: killed }, destinations });
+    const posts = await load({ evaluation: { [unit]: escaped, [stan]: killed }, destinations });
     document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
     change("review-rationale", "why");
-    change("pilot-test-framework", "phpstan");
+    change("evaluation-test-framework", "phpstan");
     expect(el<HTMLInputElement>("review-rationale").value).toBe("");
     document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
-    change("pilot-test-framework", "phpunit");
+    change("evaluation-test-framework", "phpunit");
     expect(el<HTMLInputElement>("review-rationale").value).toBe("why");
     await vi.waitFor(() => expect(destinations).toEqual([unit, unit, stan]));
     expect(posts[1].rationale).toBe("why");
 });
 
-test("pilot compares the union of IDs and opens the selected outcome even with filters", async () => {
+test("evaluation compares the union of IDs and opens the selected outcome even with filters", async () => {
     await load({
         query: "?tab=compare&q=absent",
-        pilot: {
+        evaluation: {
             [unit]: [escaped, killed].join("\n"),
             [stan]: [escaped.replace("mutation-1", "mutation-2"), escaped, escaped.replace("run-1", "run-2")].join(
                 "\n",
             ),
         },
     });
-    expect(texts(".pilot-outcomes thead th")).toEqual(["Mutation", "PHPUnit", "PHPStan"]);
-    expect(texts(".pilot-outcomes td")).toEqual(["escaped, killed by tests", "escaped × 2", "—", "escaped"]);
-    document.querySelector<HTMLButtonElement>(".pilot-outcomes button")?.click();
+    expect(texts(".evaluation-outcomes thead th")).toEqual(["Mutation", "PHPUnit", "PHPStan"]);
+    expect(texts(".evaluation-outcomes td")).toEqual(["escaped, killed by tests", "escaped × 2", "—", "escaped"]);
+    document.querySelector<HTMLButtonElement>(".evaluation-outcomes button")?.click();
     expect(el("tab-review").classList.contains("active")).toBe(true);
     expect(el<HTMLInputElement>("search").value).toBe("");
-    document.querySelector<HTMLButtonElement>(".pilot-outcomes td:last-child button")?.click();
-    expect(el<HTMLSelectElement>("pilot-test-framework").value).toBe("phpstan");
+    document.querySelector<HTMLButtonElement>(".evaluation-outcomes td:last-child button")?.click();
+    expect(el<HTMLSelectElement>("evaluation-test-framework").value).toBe("phpstan");
     expect(document.querySelector(".mutation-item[aria-current=true]")).toBe(
         document.querySelectorAll(".mutation-item")[1],
     );
 });
 
 test("a missing report leaves other series available", async () => {
-    await load({ pilot: { [unit]: null, [stan]: escaped } });
+    await load({ evaluation: { [unit]: null, [stan]: escaped } });
     expect(el("warnings").textContent).toContain(`${unit}: Missing report`);
     expect(visibleMutators()).toEqual(["Plus"]);
 });
 
-test("an empty pilot explains why there is nothing to review", async () => {
-    await load({ pilot: {} });
+test("an empty evaluation explains why there is nothing to review", async () => {
+    await load({ evaluation: {} });
     expect(el("empty-state-message").textContent).toContain("no completed series");
 });
 
-test("the picker links to reports and summarises the available pilot combinations", async () => {
+test("the picker links to reports and summarises the available evaluation combinations", async () => {
     await load({
         catalog: [
-            { name: "pilot", modified: 3, series: [unit, stan], rounds: 2 },
+            { name: "evaluation", modified: 3, series: [unit, stan], rounds: 2 },
             { name: "a & b.jsonl", modified: 2 },
-            { name: "broken", modified: 0, error: "Invalid pilot manifest" },
+            { name: "broken", modified: 0, error: "Invalid evaluation manifest" },
         ],
     });
     expect(el("report-picker").hidden).toBe(false);
-    expect(texts("#report-list a[href]")).toEqual(["pilot", "a & b.jsonl"]);
+    expect(texts("#report-list a[href]")).toEqual(["evaluation", "a & b.jsonl"]);
     expect(document.querySelectorAll<HTMLAnchorElement>("#report-list a")[1].search).toBe("?report=a%20%26%20b.jsonl");
     expect(texts("#report-list span")).toEqual([
-        "Pilot · brick-money · PHPUnit, PHPStan · Plus · 2 rounds · 2 series",
+        "Evaluation · brick-money · PHPUnit, PHPStan · Plus · 2 rounds · 2 series",
         "Standalone report",
-        "Invalid pilot manifest",
+        "Invalid evaluation manifest",
     ]);
 });
 

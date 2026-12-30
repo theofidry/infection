@@ -1,4 +1,4 @@
-"""Group a pilot or standalone report into review units without changing the report."""
+"""Group an evaluation directory or standalone report into review units without changing the report."""
 
 import argparse
 import json
@@ -22,7 +22,7 @@ def records(path):
 def series(report, selected):
     if report.is_file():
         if selected or report.name == "runs.jsonl":
-            raise ValueError("Pass the pilot directory to select a series")
+            raise ValueError("Pass the evaluation directory to select a series")
         yield None, report, None
         return
 
@@ -82,7 +82,7 @@ def inventory(key, path, expected, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("report", type=Path, help="Pilot directory or standalone observations JSONL")
+    parser.add_argument("report", type=Path, help="Evaluation directory or standalone observations JSONL")
     parser.add_argument("--series", help="Project/test-framework/mutator key from runs.jsonl")
     parser.add_argument("--status", help="Match any round and retain the whole history")
     parser.add_argument("--id", help="Include full evidence for this exact mutation ID")

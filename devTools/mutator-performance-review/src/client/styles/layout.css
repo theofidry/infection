@@ -87,14 +87,14 @@ main:not([hidden]) {
     display: block;
 }
 
-.pilot-controls:not([hidden]) {
+.evaluation-controls:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-6);
     font-size: var(--font-size-small);
     color: var(--text-muted);
 }
-.pilot-controls select {
+.evaluation-controls select {
     margin-inline-start: var(--space-2);
     padding: var(--space-3) var(--space-4);
     color: var(--text);

@@ -36,7 +36,7 @@ interface Paths {
     reviewsPath: string;
 }
 
-async function pilotSummary(directory: string) {
+async function evaluationSummary(directory: string) {
     const manifest = await readFile(resolve(directory, "runs.jsonl"), "utf8");
     const { records, errors } = parseJsonl<{ series?: unknown; round?: number }>(manifest);
     const series = new Set<string>();
@@ -67,11 +67,11 @@ async function listReports(directory: string): Promise<ReportEntry[]> {
         } else if (entry.isDirectory()) {
             try {
                 const modified = (await stat(resolve(path, "runs.jsonl"))).mtimeMs;
-                reports.push({ name, modified, ...(await pilotSummary(path)) });
+                reports.push({ name, modified, ...(await evaluationSummary(path)) });
             } catch (error) {
                 if (isMissing(error)) continue;
                 if (!(error instanceof SyntaxError)) throw error;
-                reports.push({ name, modified: 0, error: "Invalid pilot manifest" });
+                reports.push({ name, modified: 0, error: "Invalid evaluation manifest" });
             }
         }
     }
@@ -82,12 +82,12 @@ async function findReport(directory: string, name: string | undefined) {
     const entry = (await entries(directory)).find((entry) => entry.name === name);
     if (!entry) return;
     const path = resolve(directory, entry.name);
-    if (entry.isDirectory()) return { pilotPath: path };
+    if (entry.isDirectory()) return { evaluationPath: path };
     if (entry.isFile() && path.endsWith(".jsonl"))
         return { reportPath: path, reviewsPath: path.replace(/\.jsonl$/, "-reviews.json") };
 }
 
-export function createApp(source: string | Paths | { pilotPath: string }) {
+export function createApp(source: string | Paths | { evaluationPath: string }) {
     const app = new Hono<{ Variables: { paths: Paths } }>();
 
     if (typeof source === "string") app.get("/api/reports", async (c) => c.json(await listReports(source)));
@@ -95,26 +95,26 @@ export function createApp(source: string | Paths | { pilotPath: string }) {
     app.use("/api/*", async (c, next) => {
         const report = typeof source === "string" ? await findReport(source, c.req.query("report")) : source;
         if (!report) return c.text("Report not found", 404);
-        if (!("pilotPath" in report)) {
-            if (c.req.path === "/api/pilot") return c.json(null);
-            if (c.req.query("series") !== undefined) return c.text("No pilot configured", 400);
+        if (!("evaluationPath" in report)) {
+            if (c.req.path === "/api/evaluation") return c.json(null);
+            if (c.req.query("series") !== undefined) return c.text("No evaluation configured", 400);
             c.set("paths", report);
         } else {
-            const { pilotPath } = report;
+            const { evaluationPath } = report;
             let series: string[];
             try {
-                series = (await pilotSummary(pilotPath)).series;
+                series = (await evaluationSummary(evaluationPath)).series;
             } catch (error) {
-                if (isMissing(error)) return c.text("Pilot runs.jsonl not found", 404);
-                if (error instanceof SyntaxError) return c.text(`Invalid pilot manifest: ${error.message}`, 500);
+                if (isMissing(error)) return c.text("Evaluation manifest runs.jsonl not found", 404);
+                if (error instanceof SyntaxError) return c.text(`Invalid evaluation manifest: ${error.message}`, 500);
                 throw error;
             }
-            if (c.req.path === "/api/pilot") return c.json(series);
+            if (c.req.path === "/api/evaluation") return c.json(series);
             const key = c.req.query("series");
-            if (!key || !series.includes(key)) return c.text("Unknown pilot series", 404);
+            if (!key || !series.includes(key)) return c.text("Unknown evaluation series", 404);
             c.set("paths", {
-                reportPath: resolve(pilotPath, key, "observations.jsonl"),
-                reviewsPath: resolve(pilotPath, key, "reviews.json"),
+                reportPath: resolve(evaluationPath, key, "observations.jsonl"),
+                reviewsPath: resolve(evaluationPath, key, "reviews.json"),
             });
         }
         await next();
