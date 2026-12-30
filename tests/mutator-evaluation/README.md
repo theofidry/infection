@@ -87,6 +87,9 @@ tests/mutator-evaluation/run-evaluation 1
 Run without arguments or with `--help` to see the options. To run one mutator on both projects with both test frameworks,
 pass `--mutator UnwrapArrayValues` or `--mutator MatchArmRemoval`.
 
+The runner verifies each selected mutator's control once before the first round.
+If a control fails, the runner stops before creating or cleaning the evaluation directory.
+
 Use `--report-dir` to name the evaluation directory. The path can be absolute or relative to
 the current working directory.
 For example, the following command creates an evaluation named `match-arms` in the review tool's picker.

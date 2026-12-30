@@ -19,6 +19,7 @@ usage() {
 Usage: run-evaluation [--mutator NAME] [--report-dir DIR] [ROUNDS]
 
 Evaluate mutations in Brick Money and Infection with PHPUnit and PHPStan.
+Verify each selected mutator's control once before starting the evaluation.
 Each round runs both test frameworks on both projects for each selected mutator.
 With no arguments, show this help. Use run-evaluation 1 to run one full round.
 
@@ -200,6 +201,13 @@ for project in "$money" "$root"; do
             exit 1
         fi
     done
+done
+
+for mutator in "${mutators[@]}"; do
+    control=$(printf '%s\n' "$mutator" | sed -E 's/([a-z0-9])([A-Z])/\1-\2/g' | tr '[:upper:]' '[:lower:]')
+
+    echo "Verifying $mutator control"
+    "$study/control/$control/verify"
 done
 
 if [[ -n $report_dir ]]; then
