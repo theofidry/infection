@@ -7,6 +7,22 @@ The workflow can be developed against a small subset of Infection before it is u
 run validates the tools and their interoperability; its results are not sufficient evidence for a decision about a
 mutator.
 
+## Study Records
+
+The [methodology](mutator-evaluation-methodology.md#study-records) defines what contributors need to verify.
+The following fields can be kept together with the observations or linked to them through identifiers.
+
+- For each **run**, record the run ID, subject and revision, PHP and Infection versions, enabled mutator,
+  evaluator and its version, configuration, timeout and worker count.
+- For each **mutation**, record the mutator name, mutation ID, source location, diff and syntactic validity result.
+- For each **evaluation**, link the run and mutation IDs to the final detection status, total evaluation cost
+  and individual attempts. Record the selected test count when applicable. Keep each attempt's outcome, wall
+  time, peak resident memory and early termination information, along with matched baselines when available.
+- For each **review**, link the reviewer's classification and rationale to the distinct mutation. Retain the
+  proposed improvement and any uncertainty the reviewer recorded.
+
+The initial JSONL report supplies part of this information. The [roadmap](#roadmap) covers the remaining work.
+
 ## Initial JSONL Report
 
 The first report contains one JSON object per generated mutation. It exposes the observations Infection already has
@@ -50,10 +66,9 @@ The values of `detectionStatus` are the native values of `DetectionStatus`; the 
 `tests` is empty when no covering test is known. A test's file and execution time are nullable because coverage
 adapters do not always provide them.
 
-`decisiveProcess` is null for `ignored`, `not covered`, and `skipped` mutations because Infection did not start a
-process for them. For other statuses it describes the process whose result determined the final status. For example,
-when a test-framework process escapes and a static-analysis follow-up kills the mutation, the report uses the
-last process in the evaluation history. Its runtime excludes the earlier attempt and queue time.
+`decisiveProcess` is null when the evaluation history is empty. Otherwise it describes the last attempt.
+For example, a `skipped` result can have a recorded attempt if the process reached an expected timeout.
+The reported runtime excludes queue time and any earlier attempts.
 
 Fields for baselines, peak resident memory, generation measurements, reviews, and derived statistics are omitted from
 the initial report. They should be added only with instrumentation or external input which gives them a defined meaning.
@@ -65,8 +80,8 @@ schema. Complete source is recovered from the recorded revision instead of being
 One run is sufficient to validate the reporting and review workflow, but not to evaluate mutators. A corpus study has
 two distinct sampling concerns:
 
-- human classifications sample unique mutations to measure properties such as actionability and validity;
-- repeated executions sample observations of the same mutations to measure operational stability and performance.
+- Validity checks and actionability reviews each count distinct mutations.
+- Repeated executions provide observations of the same mutations to measure stability and performance.
 
 Repeated executions do not increase the number of mutations reviewed. For example, 100 mutations evaluated five
 times remain a mutation sample of 100 and produce 500 execution observations. Each repetition must use the same
@@ -229,6 +244,19 @@ sheet — the part a developer had to fill in by hand — has a replacement, and
 tool now reports both report-wide, per mutator, and across mutators.
 
 ## Measurement Limitations
+
+### Isolating Mutators and Evaluators
+
+The [study design](mutator-evaluation-methodology.md#one-mutator-and-one-evaluator-per-run) requires a
+separate series of runs for each mutator and evaluator. Keep the observations for each combination in a
+separate report file so the review tool can group repetitions by mutation ID without mixing evaluators.
+
+Infection currently runs the configured static analyser only when the mutant escapes the test framework.
+The initial JSONL report then describes the last attempt. Filtering those entries cannot establish how the
+analyser would have handled the other mutants. Studying PHPStan or Mago independently requires support for
+running it as the sole mutant evaluator.
+
+### Missing Observations
 
 The initial report leaves gaps in the evidence needed for the
 [mutator evaluation methodology](mutator-evaluation-methodology.md#limitations).
