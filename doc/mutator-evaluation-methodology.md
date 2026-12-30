@@ -5,9 +5,9 @@ change, retain, or remove it.
 
 The evaluation has three independent dimensions:
 
-1. **Validity:** does the mutator generate syntactically valid transformations?
-2. **Actionability:** does the mutation reveal a justified improvement to the tests or subject?
-3. **Cost:** how expensive is the mutation to evaluate?
+1. **Validity**: does the mutator generate syntactically valid transformations?
+2. **Actionability**: does the mutation reveal a justified improvement to the tests or subject?
+3. **Cost**: how expensive is the mutation to evaluate?
 
 These dimensions are reported separately because a single score would obscure trade-offs: an inexpensive mutator
 can generate mostly non-actionable mutations, while a highly actionable mutator can still be too expensive to enable
@@ -68,11 +68,11 @@ compare results. The [metrics](#metrics) define how to calculate and interpret t
 
 The evaluation claim describes:
 
-- the transformation and the testing weakness or defect it is intended to expose;
-- the contexts in which it does and does not apply;
-- positive, negative, and boundary examples;
-- the PHP projects selected for the study and why they are relevant to the decision;
-- the decision being considered and the evidence required to make it.
+- The transformation and the testing weakness or defect it is intended to expose.
+- The contexts in which it does and does not apply.
+- Positive, negative, and boundary examples.
+- The PHP projects selected for the study and why they are relevant to the decision.
+- The decision being considered and the evidence required to make it.
 
 For a change to an existing mutator, the claim includes the expected effect. For example, a new guard may be
 intended to remove equivalent mutations without removing actionable ones.
@@ -81,12 +81,11 @@ intended to remove equivalent mutations without removing actionable ones.
 
 The review of `canMutate()` and `mutate()` precedes the corpus study and establishes whether the mutator:
 
-- changes behaviour which a developer could reasonably want a test or static analyser to detect;
-- does not deliberately produce syntax errors, guaranteed fatal errors, or infinite loops;
-- avoids known equivalent, redundant, irrelevant, and arid mutations when they can be suppressed cheaply and
-  safely;
-- preserves the node attributes needed to materialise the mutant;
-- does not unintentionally duplicate another enabled mutator.
+- Changes behaviour which a developer could reasonably want a test or static analyser to detect.
+- Does not deliberately produce syntax errors, guaranteed fatal errors, or infinite loops.
+- Avoids known equivalent, redundant, irrelevant, and arid mutations when they can be suppressed cheaply and safely.
+- Preserves the node attributes needed to materialise the mutant.
+- Does not unintentionally duplicate another enabled mutator.
 
 The canonical mutator test covers the accepted, rejected, and boundary examples. Passing it shows that the
 implementation matches the declared transformation; it does not establish actionability on real projects.
@@ -122,14 +121,17 @@ presenting the decision and its rationale.
 
 ## Study Populations and Records
 
-The following populations are used consistently:
+To interpret a result, we need to know which mutations contributed to it. For example, the syntactic validity
+rate counts mutations whose syntax we checked, while the actionability rate counts those we could classify.
+We call each such group a *study population*. The study records let us trace each result back to the mutations
+and observations used to calculate it.
 
-- **generated mutation:** a mutation that Infection generates with the candidate mutator under the study configuration;
-- **validity-checked mutation:** a generated mutation whose materialised code was checked for syntactic validity;
-- **evaluated mutation:** a generated mutation for which mutant evaluation was attempted;
-- **reviewed mutation:** a generated mutation submitted for actionability classification;
-- **classified mutation:** a reviewed mutation conclusively classified as actionable or non-actionable;
-- **actionable mutation:** a classified mutation which identifies a specific, justified improvement to the tests or
+- **Generated mutation**: a mutation that Infection generates with the candidate mutator under the study configuration.
+- **Validity-checked mutation**: a generated mutation whose materialised code was checked for syntactic validity.
+- **Evaluated mutation**: a generated mutation for which mutant evaluation was attempted.
+- **Reviewed mutation**: a generated mutation submitted for actionability classification.
+- **Classified mutation**: a reviewed mutation conclusively classified as actionable or non-actionable.
+- **Actionable mutation**: a classified mutation which identifies a specific, justified improvement to the tests or
   subject.
 
 The point at which Infection excludes a mutation matters. For example, an `@infection-ignore` annotation can
@@ -142,12 +144,12 @@ Each metric identifies the population it uses as its denominator.
 Each run has a distinct run ID. Within a run, the mutation ID identifies the generated mutation. Together
 these IDs distinguish repeated observations of the same mutation. The record contains at least:
 
-- run ID, PHP version, Infection version and configuration, mutator name, mutation ID, subject, and revision;
-- source location and mutation diff;
-- validity result and native `DetectionStatus`;
-- actionability classification and rationale, when reviewed;
-- mutant and matched-baseline wall time and peak resident memory where available;
-- selected test count, timeout, worker count, and whether evaluation stopped early.
+- Run ID, PHP version, Infection version and configuration, mutator name, mutation ID, subject, and revision.
+- Source location and mutation diff.
+- Validity result and native `DetectionStatus`.
+- Actionability classification and rationale, when reviewed.
+- Mutant and matched-baseline wall time and peak resident memory where available.
+- Selected test count, timeout, worker count, and whether evaluation stopped early.
 
 ## Metrics
 
@@ -196,12 +198,12 @@ estimate.
 
 Each reviewed mutation receives one of the following classifications:
 
-- **actionable — tests:** add or strengthen a test.
-- **actionable — subject:** correct a defect in the subject.
-- **non-actionable — equivalent:** the mutant and subject have the same observable behaviour.
-- **non-actionable — redundant:** the same testing requirement is already represented by another mutation.
-- **non-actionable — irrelevant or arid:** detecting the change would not exercise a meaningful requirement.
-- **cannot determine:** the available evidence is insufficient.
+- **Actionable — tests**: add or strengthen a test.
+- **Actionable — subject**: correct a defect in the subject.
+- **Non-actionable — equivalent**: the mutant and subject have the same observable behaviour.
+- **Non-actionable — redundant**: the same testing requirement is already represented by another mutation.
+- **Non-actionable — irrelevant or arid**: detecting the change would not exercise a meaningful requirement.
+- **Cannot determine**: the available evidence is insufficient.
 
 `Cannot determine` represents a missing classification rather than a third actionability outcome. Additional context
 or another reviewer may resolve it. Unresolved cases are excluded from the formula, but their count and proportion
@@ -447,13 +449,13 @@ with different mixes of unit and integration tests can also help reveal differen
 
 Before the main study, we record the experimental conditions and sampling decisions.
 
-- one revision of each project, including its tests, with fixed dependencies and extensions;
-- the PHP and Infection versions used throughout the study;
-- fixed CPU allocation, worker count, timeout policy, and Infection configuration;
-- the sampling frame, randomisation procedure, classifications, rerun count, and exclusions;
-- the actionability sample size required to achieve the desired precision;
-- the weighting applied to projects;
-- how to prepare the cache consistently before each run.
+- One revision of each project, including its tests, with fixed dependencies and extensions.
+- The PHP and Infection versions used throughout the study.
+- Fixed CPU allocation, worker count, timeout policy, and Infection configuration.
+- The sampling frame, randomisation procedure, classifications, rerun count, and exclusions.
+- The actionability sample size required to achieve the desired precision.
+- The weighting applied to projects.
+- How to prepare the cache consistently before each run.
 
 Mutations within the same file, revision, and project share source code and tests, so they are not independent.
 Per-project results are published, and cross-project estimates account for clustering. The report states the
@@ -471,18 +473,18 @@ the original code.
 
 The recommended report for each mutator contains:
 
-1. the declared transformation, decision rule, selected projects and revisions, environment, and number of runs;
-2. syntactic validity rate;
-3. the actionability-classification table, raw category counts, actionability rate, unresolved proportion, reviewer
-   agreement, and uncertainty intervals;
-4. generated and evaluated mutation counts plus the native status distribution;
-5. generation wall time, throughput, and peak memory;
-6. selected-test workload, mutant and matched-baseline evaluation times, and their overhead and amplification,
-   stratified by status;
-7. mutant and matched-baseline peak memory, their overhead and amplification, and maximum combined run-level memory;
-8. end-to-end wall time and aggregate evaluation-time amplification;
-9. outcome and runtime instability;
-10. per-project results, aggregate method, protocol deviations, and the final decision with its rationale.
+1. The declared transformation, decision rule, selected projects and revisions, environment, and number of runs.
+2. Syntactic validity rate.
+3. The actionability-classification table, raw category counts, actionability rate, unresolved proportion, reviewer
+   agreement, and uncertainty intervals.
+4. Generated and evaluated mutation counts plus the native status distribution.
+5. Generation wall time, throughput, and peak memory.
+6. Selected-test workload, mutant and matched-baseline evaluation times, and their overhead and amplification,
+   stratified by status.
+7. Mutant and matched-baseline peak memory, their overhead and amplification, and maximum combined run-level memory.
+8. End-to-end wall time and aggregate evaluation-time amplification.
+9. Outcome and runtime instability.
+10. Per-project results, aggregate method, protocol deviations, and the final decision with its rationale.
 
 No individual metric determines the decision. The evidence supports a mutator when its implementation is valid, its
 mutations are sufficiently actionable on the selected projects, and its computational cost satisfies the decision
@@ -510,44 +512,38 @@ fatal error, so either metric needs a signal which Infection does not currently 
 ## References
 
 1. <a id="ref-1"></a>Goran Petrović, Marko Ivanković, Gordon Fraser, and René Just, "Practical Mutation Testing at
-   Scale: A View
-   from Google," _IEEE Transactions on Software Engineering_, vol. 48, no. 10, pp. 3900–3912, 2022,
+   Scale: A View from Google," _IEEE Transactions on Software Engineering_, vol. 48, no. 10, pp. 3900–3912, 2022,
    doi: [10.1109/TSE.2021.3107634][PracticalMutationTesting].
 2. <a id="ref-2"></a>Goran Petrović and Marko Ivanković, "State of Mutation Testing at Google," _Proceedings of the
-   40th
-   International Conference on Software Engineering: Software Engineering in Practice_, pp. 163–171, 2018,
+   40th International Conference on Software Engineering: Software Engineering in Practice_, pp. 163–171, 2018,
    doi: [10.1145/3183519.3183521][StateOfMutationTesting].
 3. <a id="ref-3"></a>Goran Petrović, Marko Ivanković, Gordon Fraser, and René Just, "Does Mutation Testing Improve
-   Testing
-   Practices?", _Proceedings of the 43rd International Conference on Software Engineering_, pp. 910–920, 2021,
+   Testing Practices?", _Proceedings of the 43rd International Conference on Software Engineering_, pp. 910–920, 2021,
    doi: [10.1109/ICSE43902.2021.00087][MutationTestingPractices].
 4. <a id="ref-4"></a>Alessandro Viola Pizzoleto, Fabiano Cutigi Ferrari, Jeff Offutt, Leo Fernandes, and Márcio
-   Ribeiro, "A Systematic
-   Literature Review of Techniques and Metrics to Reduce the Cost of Mutation Testing," _Journal of Systems and
-   Software_, vol. 157, 2019, doi: [10.1016/j.jss.2019.07.100][MutationCostReview].
-5. <a id="ref-5"></a>August Shi, Jonathan Bell, and Darko Marinov, "Mitigating the Effects of Flaky Tests on Mutation
-   Testing,"
-   _Proceedings of the 28th ACM SIGSOFT International Symposium on Software Testing and Analysis_, pp. 112–122,
-   2019, doi: [10.1145/3293882.3330568][FlakyTests].
+   Ribeiro, "A Systematic Literature Review of Techniques and Metrics to Reduce the Cost of Mutation Testing,"
+   _Journal of Systems and Software_, vol. 157, 2019,
+   doi: [10.1016/j.jss.2019.07.100][MutationCostReview].
+5. <a id="ref-5"></a>August Shi, Jonathan Bell, and Darko Marinov, "Mitigating the Effects of Flaky Tests on
+   Mutation Testing," _Proceedings of the 28th ACM SIGSOFT International Symposium on Software Testing and
+   Analysis_, pp. 112–122, 2019,
+   doi: [10.1145/3293882.3330568][FlakyTests].
 6. <a id="ref-6"></a>Y. Ivanova and A. Khritankov, "RegularMutator: A Mutation Testing Tool for Solidity Smart
-   Contracts,"
-   _Procedia Computer Science_, vol. 178, pp. 75–83, 2020,
+   Contracts," _Procedia Computer Science_, vol. 178, pp. 75–83, 2020,
    doi: [10.1016/j.procs.2020.11.009][RegularMutator].
-7. <a id="ref-7"></a>Yue Jia and Mark Harman, "An Analysis and Survey of the Development of Mutation Testing,"
-   _IEEE Transactions
-   on Software Engineering_, vol. 37, no. 5, pp. 649–678, 2011,
+7. <a id="ref-7"></a>Yue Jia and Mark Harman, "An Analysis and Survey of the Development of Mutation Testing," _IEEE
+   Transactions on Software Engineering_, vol. 37, no. 5, pp. 649–678, 2011,
    doi: [10.1109/TSE.2010.62][MutationSurvey].
 8. <a id="ref-8"></a>Lingming Zhang, Milos Gligoric, Darko Marinov, and Sarfraz Khurshid, "Operator-Based and Random
-   Mutant
-   Selection: Better Together," _Proceedings of the 28th IEEE/ACM International Conference on Automated Software
-   Engineering_, pp. 92–102, 2013, doi: [10.1109/ASE.2013.6693070][MutantSelection].
+   Mutant Selection: Better Together," _Proceedings of the 28th IEEE/ACM International Conference on Automated
+   Software Engineering_, pp. 92–102, 2013,
+   doi: [10.1109/ASE.2013.6693070][MutantSelection].
 9. <a id="ref-9"></a>Lingming Zhang, Darko Marinov, and Sarfraz Khurshid, "Faster Mutation Testing Inspired by Test
-   Prioritization
-   and Reduction," _Proceedings of the 2013 International Symposium on Software Testing and Analysis_, 2013,
+   Prioritization and Reduction," _Proceedings of the 2013 International Symposium on
+   Software Testing and Analysis_, 2013,
    doi: [10.1145/2483760.2483782][FasterMutationTesting].
 10. <a id="ref-10"></a>Pedro Delgado-Pérez, Ana Belén Sánchez, Sergio Segura, and Inmaculada Medina-Bulo,
-    "Performance Mutation
-    Testing," _Software Testing, Verification and Reliability_, vol. 30, no. 5, 2020,
+    "Performance Mutation Testing," _Software Testing, Verification and Reliability_, vol. 30, no. 5, 2020,
     doi: [10.1002/stvr.1728][PerformanceMutationTesting].
 
 [Benchmarking]: benchmarking.md
