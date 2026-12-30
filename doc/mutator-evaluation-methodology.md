@@ -57,68 +57,6 @@ the run order, check each distinct mutation for syntax errors and compare the tw
 These units depend on the question being studied. If we measure the total duration of each run, the run
 itself is the unit of observation.
 
-## Evaluation Process
-
-An evaluation starts with the decision contributors need to make about a mutator. They review the implementation
-and run a small pilot before studying the mutations it generates across a collection of PHP projects.
-The [experimental design](#experimental-design) determines which projects and mutations to study and how to
-compare results. The [metrics](#metrics) define how to calculate and interpret the results for each dimension.
-
-### 1. Evaluation Claim
-
-The evaluation claim describes:
-
-- The transformation and the testing weakness or defect it is intended to expose.
-- The contexts in which it does and does not apply.
-- Positive, negative, and boundary examples.
-- The PHP projects selected for the study and why they are relevant to the decision.
-- The decision being considered and the evidence required to make it.
-
-For a change to an existing mutator, the claim includes the expected effect. For example, a new guard may be
-intended to remove equivalent mutations without removing actionable ones.
-
-### 2. Transformation Review
-
-The review of `canMutate()` and `mutate()` precedes the corpus study and establishes whether the mutator:
-
-- Changes behaviour which a developer could reasonably want a test or static analyser to detect.
-- Does not deliberately produce syntax errors, guaranteed fatal errors, or infinite loops.
-- Avoids known equivalent, redundant, irrelevant, and arid mutations when they can be suppressed cheaply and safely.
-- Preserves the node attributes needed to materialise the mutant.
-- Does not unintentionally duplicate another enabled mutator.
-
-The canonical mutator test covers the accepted, rejected, and boundary examples. Passing it shows that the
-implementation matches the declared transformation; it does not establish actionability on real projects.
-
-### 3. Pilot
-
-A pilot runs only the candidate mutator on a few heterogeneous subjects. When the pilot is sufficiently small, every
-mutation is inspected. The pilot identifies implementation faults, refines the classification rules, estimates the
-runtime, and informs the sample size for the main study.
-
-Pilot observations are excluded from the main result if the mutator or protocol changed in response to them.
-
-### 4. Corpus Evaluation
-
-The selected PHP projects form the study corpus. Each run records the available validity, execution status and
-cost data for every generated mutation. The actionability review covers either every distinct mutation or a
-random sample. A mutation observed in five runs counts once in the review population.
-
-The actionability sample is selected independently of coverage and execution status. Selecting only escaped or
-uncovered mutations would measure the feedback produced by those particular test suites rather than the quality of the
-mutator's transformations.
-
-When comparing two implementations of a mutator, we change only the mutator and run both implementations on
-the same subjects in the same environment. The comparison reports
-mutations added, removed, and shared, together with paired project-level results. Otherwise, aggregate totals can
-hide a regression in one project behind a larger project.
-
-### 5. Evidence and Decision
-
-The evaluation report contains raw counts, proportions, uncertainty intervals, cost distributions, protocol
-deviations, and significant negative examples. It discusses validity, actionability, and cost separately before
-presenting the decision and its rationale.
-
 ## Study Populations and Records
 
 To interpret a result, we need to know which mutations contributed to it. For example, the syntactic validity
@@ -170,8 +108,6 @@ A value of 1 means that no syntactically invalid transformation was observed. A 
 mutator defect: a parser detecting the mutation provides no information about the subject's tests. The `error` and
 `timed out` statuses are not syntax errors because they can be legitimate consequences of a valid behavioural
 change. They are reported separately.
-
-TODO: Confirm what happens when PHP-Parser cannot print a mutation.
 
 <details>
 <summary>Research basis and terminology</summary>
@@ -238,22 +174,6 @@ silently into favourable results.
 This guide uses _actionability rate_ as an operational term; it is not an established metric in the literature.
 
 </details>
-
-#### Reviewer Agreement
-
-For a validation subset reviewed independently by at least two reviewers, agreement is calculated as:
-
-```math
-\frac{\text{mutations given the same classification by all reviewers}}
-     {\text{mutations in the validation subset}}
-```
-
-The report includes the raw agreement and full disagreement table. A chance-corrected statistic such as
-[Cohen's kappa][CohensKappa] may be added when its assumptions fit the number of reviewers and categories, but it
-does not replace the raw data.
-
-Low agreement indicates that the classification rule or available context is insufficiently reproducible. In that case,
-the protocol is refined and the classification repeated; incompatible judgements are not averaged.
 
 ### Computational Cost
 
@@ -389,6 +309,84 @@ At the run level, memory is reported as the maximum combined resident set size o
 processes. Absolute values and paired absolute and relative differences are reported per subject. The worker count
 remains fixed between comparisons.
 
+## Interpreting the Results
+
+When comparing two implementations, examine the mutations that changed as well as the overall rates.
+Suppose 70 of 100 mutations are actionable. A stricter guard removes 50 mutations, leaving 45 actionable
+mutations out of 50. The actionability rate rises from 70% to 90%, yet the guard excludes 25 actionable
+mutations. Reviewing those mutations helps identify which improvements the new implementation would miss.
+
+The same distinction matters for cost. Generating fewer mutations can shorten a run even when individual
+mutants take longer to evaluate. The [evaluation workload](#evaluation-workload) and
+[end-to-end latency](#end-to-end-latency-and-total-resource-cost) help explain the difference.
+
+Infection's complete native `DetectionStatus` distribution is retained as diagnostic context. Statuses remain
+separate during collection. Any grouping is defined during analysis and identifies the Infection version.
+
+Mutation score is not a mutator-performance metric. It primarily describes how a particular test suite detects a
+particular mutation set. A high killed proportion can mean that a mutator creates obvious or redundant mutations. A
+low proportion can mean weak tests, equivalent mutations, or subtle actionable gaps. Coverage rate is similarly a
+property of the selected subjects, tests, tracer, and mutation locations. Neither provides sufficient evidence on
+its own to accept or reject a mutator.
+
+The number of generated mutations is workload, not quality. It is reported to explain total cost and corpus
+coverage, but a mutator is not considered better merely because it produces more or fewer mutations.
+
+<details>
+<summary>Research basis and terminology</summary>
+
+The conventional mutation score is the proportion of non-equivalent mutants that a test suite kills
+[\[4\]](#ref-4), [\[7\]](#ref-7). Its
+denominator and interpretation concern test effectiveness. Research on selective mutation also shows why mutation
+count alone is insufficient: reducing the mutant set is useful only when the reduced set preserves the relevant
+testing information [\[4\]](#ref-4), [\[8\]](#ref-8).
+
+</details>
+
+## Experimental Design
+
+The study design determines which observations we can compare. We check how consistently reviewers classify
+the same mutations and how much execution outcomes vary when we repeat a run.
+
+### Project Selection and Study Conditions
+
+Projects are selected for the code they contain. For example, to evaluate a mutator that changes `>=` to `>`,
+we might select projects that use `>=` for input validation and loop conditions. Projects of different sizes or
+with different mixes of unit and integration tests can also help reveal differences in evaluation cost.
+
+Before the main study, we record the experimental conditions and sampling decisions.
+
+- One revision of each project, including its tests, with fixed dependencies and extensions.
+- The PHP and Infection versions used throughout the study.
+- Fixed CPU allocation, worker count, timeout policy, and Infection configuration.
+- The sampling frame, randomisation procedure, classifications, rerun count, and exclusions.
+- The actionability sample size required to achieve the desired precision.
+- The weighting applied to projects.
+- How to prepare the cache consistently before each run.
+
+Mutations within the same file, revision, and project share source code and tests, so they are not independent.
+Per-project results are published, and cross-project estimates account for clustering. The report states the
+[unit of analysis](#glossary) and includes confidence intervals rather than only point estimates.
+
+Comparisons use a randomised or alternating run order and paired observations from the same project revisions. They
+report absolute and relative effect sizes. Statistical significance alone does not establish practical importance.
+
+### Reviewer Agreement
+
+For a validation subset reviewed independently by at least two reviewers, agreement is calculated as:
+
+```math
+\frac{\text{mutations given the same classification by all reviewers}}
+     {\text{mutations in the validation subset}}
+```
+
+The report includes the raw agreement and full disagreement table. A chance-corrected statistic such as
+[Cohen's kappa][CohensKappa] may be added when its assumptions fit the number of reviewers and categories, but it
+does not replace the raw data.
+
+Low agreement indicates that the classification rule or available context is insufficiently reproducible. In that case,
+the protocol is refined and the classification repeated; incompatible judgements are not averaged.
+
 ### Reliability Check
 
 Outcome instability is a validity check on the experiment, not a quality metric for the mutator:
@@ -416,62 +414,76 @@ needed to quantify experimental noise.
 
 </details>
 
-## Metrics Which Do Not Evaluate the Mutator
+## Evaluation Process
 
-Infection's complete native `DetectionStatus` distribution is retained as diagnostic context. Statuses remain
-separate during collection. Any grouping is defined during analysis and identifies the Infection version.
+An evaluation starts with the decision contributors need to make about a mutator. They review the implementation
+and run a small pilot before studying the mutations it generates across a collection of PHP projects.
+The [experimental design](#experimental-design) determines which projects and mutations to study and how to
+compare results. The [metrics](#metrics) define how to calculate and interpret the results for each dimension.
 
-Mutation score is not a mutator-performance metric. It primarily describes how a particular test suite detects a
-particular mutation set. A high killed proportion can mean that a mutator creates obvious or redundant mutations. A
-low proportion can mean weak tests, equivalent mutations, or subtle actionable gaps. Coverage rate is similarly a
-property of the selected subjects, tests, tracer, and mutation locations. Neither provides sufficient evidence on
-its own to accept or reject a mutator.
+### 1. Evaluation Claim
 
-The number of generated mutations is workload, not quality. It is reported to explain total cost and corpus
-coverage, but a mutator is not considered better merely because it produces more or fewer mutations.
+The evaluation claim describes:
 
-<details>
-<summary>Research basis and terminology</summary>
+- The transformation and the testing weakness or defect it is intended to expose.
+- The contexts in which it does and does not apply.
+- Positive, negative, and boundary examples.
+- The PHP projects selected for the study and why they are relevant to the decision.
+- The decision being considered and the evidence required to make it.
 
-The conventional mutation score is the proportion of non-equivalent mutants that a test suite kills
-[\[4\]](#ref-4), [\[7\]](#ref-7). Its
-denominator and interpretation concern test effectiveness. Research on selective mutation also shows why mutation
-count alone is insufficient: reducing the mutant set is useful only when the reduced set preserves the relevant
-testing information [\[4\]](#ref-4), [\[8\]](#ref-8).
+For a change to an existing mutator, the claim includes the expected effect. For example, a new guard may be
+intended to remove equivalent mutations without removing actionable ones.
 
-</details>
+### 2. Transformation Review
 
-## Experimental Design
+The review of `canMutate()` and `mutate()` precedes the corpus study and establishes whether the mutator:
 
-Projects are selected for the code they contain. For example, to evaluate a mutator that changes `>=` to `>`,
-we might select projects that use `>=` for input validation and loop conditions. Projects of different sizes or
-with different mixes of unit and integration tests can also help reveal differences in evaluation cost.
+- Changes behaviour which a developer could reasonably want a test or static analyser to detect.
+- Does not deliberately produce syntax errors, guaranteed fatal errors, or infinite loops.
+- Avoids known equivalent, redundant, irrelevant, and arid mutations when they can be suppressed cheaply and safely.
+- Preserves the node attributes needed to materialise the mutant.
+- Does not unintentionally duplicate another enabled mutator.
 
-Before the main study, we record the experimental conditions and sampling decisions.
+The canonical mutator test covers the accepted, rejected, and boundary examples. Passing it shows that the
+implementation matches the declared transformation; it does not establish actionability on real projects.
 
-- One revision of each project, including its tests, with fixed dependencies and extensions.
-- The PHP and Infection versions used throughout the study.
-- Fixed CPU allocation, worker count, timeout policy, and Infection configuration.
-- The sampling frame, randomisation procedure, classifications, rerun count, and exclusions.
-- The actionability sample size required to achieve the desired precision.
-- The weighting applied to projects.
-- How to prepare the cache consistently before each run.
+### 3. Pilot
 
-Mutations within the same file, revision, and project share source code and tests, so they are not independent.
-Per-project results are published, and cross-project estimates account for clustering. The report states the
-[unit of analysis](#glossary) and includes confidence intervals rather than only point estimates.
+A pilot runs only the candidate mutator on a few heterogeneous subjects. When the pilot is sufficiently small, every
+mutation is inspected. The pilot identifies implementation faults, refines the classification rules, estimates the
+runtime, and informs the sample size for the main study.
 
-Comparisons use a randomised or alternating run order and paired observations from the same project revisions. They
-report absolute and relative effect sizes. Statistical significance alone does not establish practical importance.
+Pilot observations are excluded from the main result if the mutator or protocol changed in response to them.
 
-## Recommended Report
+### 4. Corpus Evaluation
+
+The selected PHP projects form the study corpus. Each run records the available validity, execution status and
+cost data for every generated mutation. The actionability review covers either every distinct mutation or a
+random sample. A mutation observed in five runs counts once in the review population.
+
+The actionability sample is selected independently of coverage and execution status. Selecting only escaped or
+uncovered mutations would measure the feedback produced by those particular test suites rather than the quality of the
+mutator's transformations.
+
+When comparing two implementations of a mutator, we change only the mutator and run both implementations on
+the same subjects in the same environment. The comparison reports
+mutations added, removed, and shared, together with paired project-level results. Otherwise, aggregate totals can
+hide a regression in one project behind a larger project.
+
+### 5. Evidence and Decision
+
+The [evaluation report](#evaluation-report) contains raw counts, proportions, uncertainty intervals, cost
+distributions, protocol deviations, and significant negative examples. It discusses validity, actionability,
+and cost separately before presenting the decision and its rationale.
+
+## Evaluation Report
 
 For each unavailable metric, the report explains what data is missing, why it is missing, and how this limits
 the conclusions. For example, measuring a mutant's peak resident memory tells us how much memory its process
 used at peak. To determine how much the mutation changed that peak, we also need the same measurement for
 the original code.
 
-The recommended report for each mutator contains:
+The report covers the following points for each mutator.
 
 1. The declared transformation, decision rule, selected projects and revisions, environment, and number of runs.
 2. Syntactic validity rate.
@@ -490,24 +502,28 @@ No individual metric determines the decision. The evidence supports a mutator wh
 mutations are sufficiently actionable on the selected projects, and its computational cost satisfies the decision
 rule recorded before the study.
 
-## Open Questions
+## Limitations
 
-These items are recorded as unresolved. They must be settled before the affected metrics are used in a decision.
+Repeating a run helps estimate variability on the [selected projects](#scope). It gives us no additional
+evidence about projects outside that set. A result based on many mutations from a single project may depend
+heavily on that project's coding practices and test suite.
+
+Some measurements also require decisions about what to count. The
+[tooling guide](mutator-performance-tooling.md#measurement-limitations) describes the data currently available
+for these measurements.
 
 ### Memory Usage Policy and Terminology
 
-The memory metrics above do not yet name a single, consistently sourced figure. Infection records the peak memory
-which the test framework reports for a process; it does not record process resident memory, and the run-level figure
-has no defined collection method. The measure, its baseline, and its unit must be defined together, and the
-primitives needed to collect them do not exist yet. The terminology is undecided as well: _peak memory_,
-_resident memory_, and _memory usage_ are currently used as though they were interchangeable, and they are not.
+The [peak-memory overhead](#peak-memory-overhead) calculation uses peak resident set size. A test framework's
+memory figure may cover only part of the process's memory. A comparison requires the same measure, unit and
+collection method for the mutant and the original code. The method for measuring combined resident memory
+across concurrent processes remains open. Until it is defined, the run-level figure cannot support a decision.
 
 ### Exhaustion Rate and Crash Rate
 
-A mutation whose process exhausts the memory limit is a candidate metric of its own, expressed as a proportion of
-evaluated mutations. A related _crash rate_ may be useful. Neither is defined yet, and existing plans are to be
-reviewed before either is adopted. Note that `DetectionStatus::ERROR` conflates memory exhaustion with every other
-fatal error, so either metric needs a signal which Infection does not currently record.
+An exhaustion rate could measure the proportion of evaluated mutations whose processes reach the memory limit.
+A crash rate would also require a definition of which failures count as crashes and how to handle overlap with
+memory exhaustion. Both rates remain open questions and are excluded from the decision.
 
 ## References
 

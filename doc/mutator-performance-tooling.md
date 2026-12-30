@@ -228,6 +228,19 @@ Both tools currently exist side by side. The workbook's read-only views are not 
 sheet — the part a developer had to fill in by hand — has a replacement, and its `Metrics` sheet, which the review
 tool now reports both report-wide, per mutator, and across mutators.
 
+## Measurement Limitations
+
+The initial report leaves gaps in the evidence needed for the
+[mutator evaluation methodology](mutator-evaluation-methodology.md#limitations).
+
+- **Syntactic validity** depends on having source code to check. We still need to verify what the report
+  records when PHP-Parser cannot print a mutation.
+- **Peak resident memory** requires process measurements for both the mutant and its matched baseline.
+  The report omits these measurements. The peak memory reported by a test framework alone cannot establish
+  the combined resident memory of concurrently running processes.
+- **Memory exhaustion and crashes** can both result in `DetectionStatus::ERROR`. The report needs a separate
+  indication of the cause before we can count those failures independently.
+
 ## Roadmap
 
 1. Define a row-per-mutation record containing the run ID, mutation ID, mutator, source location, diff, native status,
