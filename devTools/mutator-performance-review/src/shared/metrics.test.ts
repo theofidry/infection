@@ -25,6 +25,7 @@ function review(mutationId: string, classification: string): ReviewRecord {
 
 test("computeMetrics: syntactic validity, workload, runtime, and instability on the sample fixture", async () => {
     const mutations = await loadFixtureMutations();
+
     const metrics = computeMetrics(mutations, new Map());
 
     // 3 mutations: mutation-1 (escaped, then killed by tests), mutation-2 (syntax error), mutation-3 (not covered).
@@ -39,97 +40,55 @@ test("computeMetrics: syntactic validity, workload, runtime, and instability on 
     assert.ok(Math.abs(metrics.runtime - 0.06) < 1e-9); // 0.031 + 0.029
 });
 
-test("computeMetrics: actionability and unresolved proportion are derived from reviews, excluding cannot-determine from the classified denominator", async () => {
+test.each([
+    {
+        scenario: "only classified reviews contribute to actionability",
+        reviews: [
+            review("mutation-1", "actionable — tests"),
+            review("mutation-2", "non-actionable — equivalent"),
+            review("mutation-3", "cannot determine"),
+        ],
+        reviewed: 3,
+        actionability: 0.5,
+        unresolved: 1 / 3,
+    },
+    {
+        scenario: "a review left over from an earlier report is ignored",
+        reviews: [review("mutation-1", "actionable — tests"), review("stale", "non-actionable — equivalent")],
+        reviewed: 1,
+        actionability: 1,
+        unresolved: 0,
+    },
+    {
+        scenario: "an empty classification does not count as reviewed",
+        reviews: [review("mutation-1", "actionable — tests"), review("mutation-2", "")],
+        reviewed: 1,
+        actionability: 1,
+        unresolved: 0,
+    },
+    {
+        scenario: "an unresolved review has no actionability rate",
+        reviews: [review("mutation-1", "cannot determine")],
+        reviewed: 1,
+        actionability: null,
+        unresolved: 1,
+    },
+    {
+        scenario: "the latest classification replaces the previous one",
+        reviews: [review("mutation-1", "actionable — tests"), review("mutation-1", "non-actionable — redundant")],
+        reviewed: 1,
+        actionability: 0,
+        unresolved: 0,
+    },
+])("computeMetrics: $scenario", async ({ reviews, reviewed, actionability, unresolved }) => {
     const mutations = await loadFixtureMutations();
-    const reviews: ReviewRecord[] = [
-        {
-            mutationId: "mutation-1",
-            reviewer: "a",
-            classification: "actionable — tests",
-            rationale: null,
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-        {
-            mutationId: "mutation-2",
-            reviewer: "a",
-            classification: "non-actionable — equivalent",
-            rationale: null,
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-        {
-            mutationId: "mutation-3",
-            reviewer: "a",
-            classification: "cannot determine",
-            rationale: null,
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-    ];
+    const byId = toReviewsMap(reviews);
 
-    const metrics = computeMetrics(mutations, toReviewsMap(reviews));
+    const metrics = computeMetrics(mutations, byId);
 
-    assert.equal(metrics.actionabilityRate, 0.5); // 1 actionable / (1 actionable + 1 non-actionable)
-    assert.equal(metrics.unresolvedProportion, 1 / 3); // 1 cannot-determine / 3 reviewed
-    assert.equal(metrics.reviewedCount, 3);
-});
-
-test("computeMetrics: a review for a mutation id no longer in the report is excluded from reviewedCount and actionability", async () => {
-    const mutations = await loadFixtureMutations();
-    const reviews = toReviewsMap([
-        {
-            mutationId: "mutation-1",
-            reviewer: "a",
-            classification: "actionable — tests",
-            rationale: null,
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-        {
-            // Not one of the 3 mutations in the fixture — e.g. left over from a regenerated report.
-            mutationId: "mutation-does-not-exist-anymore",
-            reviewer: "a",
-            classification: "actionable — subject",
-            rationale: null,
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-    ]);
-
-    const metrics = computeMetrics(mutations, reviews);
-
-    assert.equal(metrics.reviewedCount, 1); // the orphaned entry doesn't count
-    assert.equal(metrics.actionabilityRate, 1); // not diluted/skewed by the orphaned entry either
-});
-
-test("computeMetrics: a stored review with an empty classification does not count as reviewed", async () => {
-    const mutations = await loadFixtureMutations();
-    const reviews = toReviewsMap([
-        {
-            mutationId: "mutation-1",
-            reviewer: "a",
-            classification: "actionable — tests",
-            rationale: null,
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-        {
-            // A record saved before the server started deleting empty-classification reviews instead
-            // of storing them — the mandatory field was left blank, so this mutation isn't reviewed.
-            mutationId: "mutation-2",
-            reviewer: null,
-            classification: "",
-            rationale: "typed before I picked a classification, back when that used to persist",
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-    ]);
-
-    const metrics = computeMetrics(mutations, reviews);
-
-    assert.equal(metrics.reviewedCount, 1);
-    assert.equal(metrics.actionabilityRate, 1);
+    assert.equal(metrics.reviewedCount, reviewed);
+    assert.equal(metrics.actionabilityRate, actionability);
+    assert.equal(metrics.unresolvedProportion, unresolved);
 });
 
 test("computeMetrics: the non-actionable subcategories share Actionability's denominator, so together they partition the classified mutations", async () => {
@@ -141,8 +100,8 @@ test("computeMetrics: the non-actionable subcategories share Actionability's den
     ]);
 
     const metrics = computeMetrics(mutations, reviews);
-    const rates = metrics.nonActionableRates;
 
+    const rates = metrics.nonActionableRates;
     assert.equal(metrics.actionabilityRate, 1 / 3);
     assert.equal(rates["non-actionable — equivalent"], 1 / 3);
     assert.equal(rates["non-actionable — redundant"], 1 / 3);
@@ -164,24 +123,6 @@ test("computeMetrics: rates are null rather than divide-by-zero when there is no
     assert.equal(metrics.unresolvedProportion, null);
     assert.equal(metrics.instabilityRate, null);
     assert.equal(metrics.reviewedCount, 0);
-});
-
-test("computeMetrics: reviews are keyed by mutation id, so a reclassification simply replaces the prior one", async () => {
-    const mutations = await loadFixtureMutations();
-    const reviews = toReviewsMap([
-        {
-            mutationId: "mutation-1",
-            reviewer: "a",
-            classification: "non-actionable — redundant",
-            rationale: "changed my mind",
-            proposedImprovement: null,
-            uncertainty: null,
-        },
-    ]);
-
-    const metrics = computeMetrics(mutations, reviews);
-
-    assert.equal(metrics.actionabilityRate, 0);
 });
 
 test("computeMetrics: means are per observation, and runtime's denominator excludes untimed observations", async () => {
@@ -242,21 +183,81 @@ test("computeMutatorMetrics: orders by mutation count descending before name", a
     );
 });
 
-test("summariseSpread: quartiles interpolate linearly (type 7) and ignore the order values arrive in", () => {
-    // Shuffled on purpose: the caller passes chart rows, which are sorted by value, not by mutator.
-    assert.deepEqual(summariseSpread([4, 1, 5, 2, 3]), { p25: 2, median: 3, p75: 4 });
-    assert.deepEqual(summariseSpread([1, 2, 3, 4, 5, 6]), { p25: 2.25, median: 3.5, p75: 4.75 });
+test.each([
+    { values: [4, 1, 5, 2, 3], expected: { p25: 2, median: 3, p75: 4 } },
+    { values: [1, 2, 6, 8, 16, 20], expected: { p25: 3, median: 7, p75: 14 } },
+    { values: [1, 1, 1, 1, 1, 1], expected: null },
+    { values: [0, 1, 1, 1, 1, 1], expected: null },
+])("summariseSpread: interpolates quartiles and omits zero-width bands for $values", ({ values, expected }) => {
+    const spread = summariseSpread(values);
+
+    assert.deepEqual(spread, expected);
 });
 
-test("summariseSpread: no band below the minimum sample, where a quartile would be noise", () => {
+test("summariseSpread requires a minimum sample size", () => {
     const justUnder = Array.from({ length: MIN_SPREAD_SAMPLE - 1 }, (_, i) => i + 1);
 
     assert.equal(summariseSpread(justUnder), null);
     assert.notEqual(summariseSpread([...justUnder, MIN_SPREAD_SAMPLE]), null);
 });
 
-test("summariseSpread: no band when the middle half is a single value, as on an all-100% metric", () => {
-    assert.equal(summariseSpread([1, 1, 1, 1, 1, 1]), null);
-    // One outlier still leaves P25 == P75 == 1: the band would sit on top of its own median.
-    assert.equal(summariseSpread([0, 1, 1, 1, 1, 1]), null);
+test("only repeated evaluated observations contribute to instability, even with conflicting skipped outcomes", async () => {
+    const mutations = await loadFixtureMutations();
+    const plus = mutations.get("mutation-1");
+    assert.ok(plus);
+    const first = plus.observations[0];
+    const skipped = ["skipped", "ignored", "not covered"].map((detectionStatus) => ({ ...first, detectionStatus }));
+
+    const metrics = computeMetrics(
+        new Map([
+            ["stable", { ...plus, observations: [first, first, ...skipped] }],
+            ["single", { ...plus, observations: [first, ...skipped] }],
+            ["unstable", plus],
+        ]),
+        new Map(),
+    );
+
+    assert.equal(metrics.evaluatedObservations, 5);
+    assert.equal(metrics.repeated, 2);
+    assert.equal(metrics.unstable, 1);
+    assert.equal(metrics.instabilityRate, 0.5);
+    assert.equal(metrics.workload, 5);
+});
+
+test("multiple syntax errors in one mutation count once and zero runtime is measured", async () => {
+    const mutation = (await loadFixtureMutations()).get("mutation-2");
+    assert.ok(mutation);
+    const timed = {
+        ...mutation.observations[0],
+        decisiveProcess: { commandLine: "php", output: "", runtimeSeconds: 0 },
+    };
+
+    const metrics = computeMetrics(
+        new Map([["invalid", { ...mutation, observations: [...mutation.observations, timed] }]]),
+        new Map(),
+    );
+
+    assert.equal(metrics.invalid, 1);
+    assert.equal(metrics.syntacticValidityRate, 0);
+    assert.equal(metrics.timedObservations, 1);
+    assert.equal(metrics.meanRuntimeSeconds, 0);
+    assert.equal(metrics.meanTestsSelected, 0);
+});
+
+test("a process without a recorded runtime does not affect the mean", () => {
+    const report = [0.25, null].map((runtimeSeconds, i) =>
+        JSON.stringify({
+            runId: String(i),
+            mutation: { id: "m" },
+            detectionStatus: "escaped",
+            decisiveProcess: { runtimeSeconds },
+        }),
+    );
+    const { records } = parseJsonl<ObservationRecord>(report.join("\n"));
+    const { mutations } = indexMutations(records);
+
+    const metrics = computeMetrics(mutations, new Map());
+
+    assert.equal(metrics.timedObservations, 1);
+    assert.equal(metrics.meanRuntimeSeconds, 0.25);
 });

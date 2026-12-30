@@ -1,7 +1,15 @@
 # Mutator performance review
 
-A review UI for classifying mutations from the append-only mutator-performance
-JSONL report.
+The Infection team uses this internal tool to classify mutations from the
+append-only mutator-performance JSONL report.
+
+The app supports desktop browsers only. Reviewing diffs alongside test output
+and comparing dense charts across mutators requires a large screen. Phones and
+tablets, including iPads, are outside the supported scope.
+
+The app uses a light color scheme only. For a tool used by one team, the cost
+of maintaining a second palette and checking contrast across charts, diffs and
+controls outweighs the benefit.
 
 ```bash
 make mutator-performance-review
@@ -30,7 +38,9 @@ run.
 
 A progress bar above the sidebar ("N / M reviewed") tracks how much of the
 review is done — that's the point of this tab, so it's visible there rather than
-tucked away in Metrics.
+tucked away in Metrics. A circle marks an unreviewed mutation and a check mark
+indicates a review. An exclamation mark flags an unstable outcome independently
+of the review status.
 
 1. The report loads automatically. Pick a mutation from the sidebar — search by
    mutator, file, or mutation ID (shown in the detail header, for
@@ -42,13 +52,11 @@ tucked away in Metrics.
    output per run, collapsed by default), then record a classification,
    rationale, proposed improvement, and uncertainty. Each option includes a
    definition.
-3. Every change is saved to `var/mutator-performance-reviews.json` as soon as
-   you make it (selecting a classification saves immediately; text fields save
-   shortly after you stop typing). A toast in the corner shows "Saving…" while
-   the request is in flight and "Saved" once it lands (fading out after a couple
-   of seconds; a failed save stays up until the next attempt), so it's clear
-   when it's safe to move on — there is no separate export step, and no session
-   to lose by closing the tab.
+3. Select a classification to save the review. Select it again to remove the
+   review. Text edits save after a short pause or when you switch mutations
+   or views. Wait for "Saved" or "Removed" before closing the page. If a save
+   fails, the message identifies the affected mutation. Check the server and
+   edit that review again to retry.
 4. The Metrics tab has a **Scope** selector at the top: "All mutators", or one
    mutator at a time. It re-scopes the whole tab — chips, status donut, review
    progress, and every card — so the same, single set of formulas is applied to
@@ -56,8 +64,8 @@ tucked away in Metrics.
    that mutator's mutation count, because that count is the sample size behind
    every rate on the page: 100% validity over 3 mutations and over 300 look
    identical on a card otherwise.
-5. The Compare tab charts the same metrics one bar per mutator, so mutators can
-   be read against each other rather than one at a time. Each chart is ranked by
+5. The Compare tab charts the same metrics with one bar per mutator. Expand
+   **Chart data** to read the values in a table. Each chart is ranked by
    its own value, largest first, with ties falling back to the mutator name.
    Behind the bars, a band marks where the middle half of the mutators sit
    (P25–P75) and a line marks the median, so a bar can be read as typical or not
@@ -83,8 +91,11 @@ Hono handles the API routes in `src/server.ts`. Vite loads server edits on the
 next request. Restart with `make mutator-performance-review` after changing
 dependencies, Vite configuration, the Makefile or the Dockerfile.
 
-The browser parses and indexes observations and computes metrics. Vitest tests
-those functions directly and exercises the Hono routes against temporary files.
+Vitest covers report parsing, metrics, autosave and the Hono routes. The route
+tests use temporary files. Client tests load the page in memory with Happy DOM
+and check filters, review edits, chart data and drawing calculations without
+starting a browser. Check layout and the rendered charts manually in a desktop
+browser.
 
 From the repository root, run the checks in Docker.
 
@@ -110,12 +121,48 @@ make serve
 Run `make help` to list the main targets. Use `make cs` locally to apply
 formatting. `make cs-check` checks formatting without writing files.
 
-`make check` runs `make autoreview` followed by `make test-unit` (Vitest). The
-autoreview target checks formatting, TypeScript types and Biome lint rules, then
+`make check` runs `make autoreview`, `make test-unit` (Vitest) and
+`make test-stryker`. For a quick test run, use `make test-unit` alone.
+
+The autoreview target checks formatting, TypeScript types and Biome lint, then
 runs `make audit`. The audit uses `npm audit --omit=dev` to check Hono, Chart.js
 and their dependencies. Run `npm audit` separately to include development tools
-such as Vite and its Hono plugin.
+such as Vite, its Hono plugin and Stryker.
 
 Both modes resolve relative report and review paths from the repository root.
 Compose mounts `var/` for data. Mount any additional data directories you use in
 `docker-compose.yml`.
+
+### Tool caches
+
+Compose mounts `devTools/mutator-performance-review/var/` so local commands
+and containers share the same files. npm uses `var/cache-npm/` in this tool.
+The Docker image build uses a separate BuildKit cache because Compose mounts
+only apply at runtime.
+
+The Make targets for Biome set its cache root and log directory to
+`var/cache-biome/`. Formatting and linting can leave this directory empty.
+Vite and Vitest keep their caches under `node_modules/`.
+
+### Mutation testing
+
+Run `make test-stryker` locally or use Docker from the repository root.
+
+```bash
+docker compose run --rm --build mutator-performance-review make test-stryker
+```
+
+Stryker mutates the client, server and shared TypeScript code and runs the
+relevant Vitest tests for each mutant. It skips tests and type declarations.
+
+Both `make check` and `make test-stryker` reuse previous results for unchanged
+mutants and tests. Run `make test-stryker-full` to run every mutant and refresh
+the cache, for example after updating dependencies.
+
+Stryker writes two files in the tool's `var/` directory.
+
+- `stryker-incremental.json` stores the results for the next run.
+- `stryker.html` shows the score per file, surviving mutants and covering tests.
+
+The report and review data for Infection still live in the repository's
+top-level `var/` directory.

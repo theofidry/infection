@@ -1,0 +1,136 @@
+.section-heading {
+    font-size: var(--font-size-label);
+    margin: 0 0 var(--space-5);
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-uppercase);
+}
+.subsection-heading {
+    font-size: var(--font-size-small);
+    margin: var(--space-11) 0 var(--space-5);
+    color: var(--text);
+    font-weight: var(--weight-semibold);
+}
+.subsection-heading:first-of-type {
+    margin-block-start: var(--space-2);
+}
+.subsection-hint {
+    color: var(--text-muted);
+    font-weight: var(--weight-regular);
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.review-progress {
+    padding: var(--space-5) var(--space-5) var(--space-4);
+    border-block-end: var(--border-default);
+}
+.review-progress-label {
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+    margin-block-end: var(--space-3);
+}
+.review-progress-label b {
+    color: var(--text);
+}
+.review-progress-bar {
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-sunken);
+    overflow: hidden;
+    cursor: help;
+}
+.review-progress-fill {
+    height: 100%;
+    background: var(--success-text);
+    border-radius: var(--radius-pill);
+    transition: width var(--motion-standard);
+}
+
+.card {
+    background: var(--bg-raised);
+    border: var(--border-default);
+    border-radius: var(--radius-card);
+    padding: var(--card-padding);
+}
+.card h2 {
+    font-size: var(--font-size-label);
+    margin: 0 0 var(--space-5);
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-uppercase);
+}
+
+.toast {
+    position: fixed;
+    inset-inline-end: var(--space-10);
+    inset-block-end: var(--space-10);
+    z-index: 100;
+    max-inline-size: 36rem;
+    overflow-wrap: anywhere;
+    padding: 9px var(--space-9);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-label);
+    font-weight: var(--weight-semibold);
+    box-shadow: var(--shadow-toast);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+        opacity var(--motion-fast),
+        transform var(--motion-fast);
+}
+.toast.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+.toast.saving {
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    border: var(--border-default);
+}
+.toast.saved {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+.toast.error {
+    background: var(--error-bg);
+    color: var(--error-text);
+}
+
+input:not([type="radio"]),
+select,
+textarea {
+    min-inline-size: 0;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-control);
+    background: var(--bg-sunken);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--font-size-compact);
+}
+
+input::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast,
+    .review-progress-fill {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    :focus-visible {
+        outline-color: Highlight;
+    }
+    .review-progress-fill {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+    .review-progress-bar {
+        outline: 1px solid CanvasText;
+    }
+}

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, test } from "vitest";
-import { createApp } from "./server.ts";
+import { beforeEach, test, vi } from "vitest";
+
+let createApp: typeof import("./server.ts").createApp;
 
 let dir: string;
 let reportPath: string;
@@ -11,6 +12,8 @@ let reviewsPath: string;
 let app: ReturnType<typeof createApp>;
 
 beforeEach(async () => {
+    // Load the server inside the test so Stryker can attribute startup failures to the active mutant.
+    ({ createApp } = await import("./server.ts"));
     dir = await mkdtemp(join(tmpdir(), "mutator-performance-review-"));
     reportPath = join(dir, "report.jsonl");
     reviewsPath = join(dir, "reviews.json");
@@ -66,6 +69,7 @@ test("POST /api/reviews creates the file (and its parent directory) and stores o
 
 test("POST /api/reviews replaces (does not duplicate) the entry for an already-reviewed mutation", async () => {
     await postReview({ mutationId: "m1", classification: "actionable — tests", rationale: "first pass" });
+
     await postReview({ mutationId: "m1", classification: "cannot determine", rationale: "changed my mind" });
 
     const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
@@ -77,6 +81,7 @@ test("POST /api/reviews replaces (does not duplicate) the entry for an already-r
 test("POST /api/reviews leaves other mutations' reviews untouched when one is updated", async () => {
     await postReview({ mutationId: "m1", classification: "actionable — tests" });
     await postReview({ mutationId: "m2", classification: "non-actionable — equivalent" });
+
     await postReview({ mutationId: "m1", classification: "non-actionable — redundant" });
 
     const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
@@ -87,6 +92,7 @@ test("POST /api/reviews leaves other mutations' reviews untouched when one is up
 test("POST /api/reviews removes the entry when posted with an empty classification (un-reviewing)", async () => {
     await postReview({ mutationId: "m1", classification: "actionable — tests" });
     await postReview({ mutationId: "m2", classification: "non-actionable — equivalent" });
+
     await postReview({ mutationId: "m1", classification: "", rationale: "leftover notes, still not classified" });
 
     const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
@@ -107,33 +113,36 @@ test("POST /api/reviews does not leave a temp file behind after a successful wri
     assert.deepEqual(entries, ["reviews.json"]);
 });
 
-test("POST /api/reviews rejects a record without a mutationId", async () => {
-    const response = await postReview({ classification: "actionable — tests" });
+test.each([null, 1, { classification: "actionable — tests" }, { mutationId: 1 }, { mutationId: "" }])(
+    "POST /api/reviews rejects %j without changing the file",
+    async (body) => {
+        await writeFile(reviewsPath, "{}");
 
-    assert.equal(response.status, 400);
-});
+        const response = await postReview(body);
+
+        assert.equal(response.status, 400);
+        assert.equal(await response.text(), "Expected an object with a non-empty string mutationId");
+        assert.equal(await readFile(reviewsPath, "utf8"), "{}");
+    },
+);
 
 test("POST /api/reviews rejects a non-JSON body", async () => {
     const response = await app.request("/api/reviews", { method: "POST", body: "not json" });
 
     assert.equal(response.status, 400);
+    assert.equal(await response.text(), "Invalid JSON body");
 });
 
-test("GET /api/reviews reports an error for a corrupt reviews file", async () => {
+test.each(["GET", "POST"])("%s /api/reviews reports corruption and preserves the file", async (method) => {
     await writeFile(reviewsPath, "not json");
+    const body =
+        method === "POST" ? JSON.stringify({ mutationId: "m1", classification: "actionable — tests" }) : undefined;
 
-    const response = await app.request("/api/reviews");
+    const response = await app.request("/api/reviews", { method, body });
 
     assert.equal(response.status, 500);
-});
-
-test("POST /api/reviews refuses to overwrite a corrupt reviews file", async () => {
-    await writeFile(reviewsPath, "not json");
-
-    const response = await postReview({ mutationId: "m1", classification: "actionable — tests" });
-
-    assert.equal(response.status, 500);
-    assert.equal(await readFile(reviewsPath, "utf8"), "not json"); // untouched, not clobbered with just the new record
+    assert.match(await response.text(), /^Reviews file is corrupt:/);
+    assert.equal(await readFile(reviewsPath, "utf8"), "not json");
 });
 
 test("rejects unsupported methods", async () => {
@@ -141,3 +150,33 @@ test("rejects unsupported methods", async () => {
 
     assert.equal(response.status, 404);
 });
+
+test("whitespace-only reviews files can receive their first classification", async () => {
+    await writeFile(reviewsPath, "  \n");
+    const record = { mutationId: "m1", classification: "cannot determine" };
+
+    const response = await postReview(record);
+
+    assert.equal(response.status, 204);
+    const saved = await app.request("/api/reviews");
+    assert.deepEqual(await saved.json(), { m1: record });
+});
+
+test.each(["/api/report", "/api/reviews"])(
+    "%s logs unexpected read failures without exposing filesystem details",
+    async (route) => {
+        await writeFile(reportPath, "");
+        const invalidPath = join(reportPath, "child");
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        try {
+            const response = await createApp(invalidPath, invalidPath).request(route);
+
+            assert.equal(response.status, 500);
+            assert.equal(await response.text(), "Internal server error");
+            assert.equal(log.mock.calls[0][0].code, "ENOTDIR");
+        } finally {
+            log.mockRestore();
+        }
+    },
+);

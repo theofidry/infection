@@ -11,11 +11,11 @@ test("parseJsonl skips blank lines and reports malformed ones with their line nu
     assert.ok(errors[0].startsWith("Line 3:"), errors[0]);
 });
 
-test("parseJsonl rejects a top-level JSON array or scalar as not an object", () => {
-    const { records, errors } = parseJsonl('[1,2,3]\n"a string"\n');
+test.each(["[1,2,3]", '"a string"', "null", "42"])("parseJsonl rejects %s", (input) => {
+    const { records, errors } = parseJsonl(input);
 
     assert.deepEqual(records, []);
-    assert.equal(errors.length, 2);
+    assert.deepEqual(errors, ["Line 1: expected a JSON object"]);
 });
 
 function observation(overrides: Partial<ObservationRecord> = {}): ObservationRecord {
@@ -47,36 +47,51 @@ test("indexMutations groups repeated observations of the same mutation", () => {
     assert.deepEqual(warnings, []);
 });
 
-test("indexMutations warns but keeps the first metadata when a mutation's diff disagrees across observations", () => {
-    const first = observation();
-    const inconsistent = observation({
-        runId: "run-2",
-        mutation: { ...first.mutation, diff: "different diff" },
-    });
+test.each([{ diff: "different diff" }, { mutatorName: "Minus" }])(
+    "indexMutations keeps the first metadata when a later record changes %j",
+    (changes) => {
+        const first = observation();
+        const second = observation({ runId: "run-2", mutation: { ...first.mutation, ...changes } });
 
-    const { mutations, warnings } = indexMutations([first, inconsistent]);
+        const { mutations, warnings } = indexMutations([first, second]);
 
-    assert.equal(mutations.get("m1")?.meta.diff, first.mutation.diff);
-    assert.equal(warnings.length, 1);
-    assert.ok(warnings[0].includes("m1"));
-});
+        assert.deepEqual(mutations.get("m1")?.meta, first.mutation);
+        assert.equal(mutations.get("m1")?.observations.length, 2);
+        assert.equal(warnings.length, 1);
+        assert.ok(warnings[0].includes("m1"));
+    },
+);
 
-test("indexMutations skips a record with no runId or mutation and warns", () => {
-    const { mutations, warnings } = indexMutations([{ ...observation(), runId: "" }]);
+test.each([
+    ['{"mutation":{"id":"m1"}}', "missing runId or mutation"],
+    ['{"runId":"","mutation":{"id":"m1"}}', "missing runId or mutation"],
+    ['{"runId":"r","mutation":null}', "missing runId or mutation"],
+    ['{"runId":"r"}', "missing runId or mutation"],
+    ['{"runId":"r","mutation":{}}', "no mutation id"],
+    ['{"runId":"r","mutation":{"id":""}}', "no mutation id"],
+])("indexMutations skips %s", (input, message) => {
+    const { records } = parseJsonl<ObservationRecord>(input);
+
+    const { mutations, warnings } = indexMutations(records);
 
     assert.equal(mutations.size, 0);
     assert.equal(warnings.length, 1);
+    assert.ok(warnings[0].includes(message));
 });
 
-test("indexMutations skips a record with no mutation id and warns", () => {
-    const { mutations, warnings } = indexMutations([observation({ mutation: { ...observation().mutation, id: "" } })]);
+test("indexMutations defaults missing observation data", () => {
+    const record = observation({ tests: undefined, decisiveProcess: undefined });
 
-    assert.equal(mutations.size, 0);
-    assert.equal(warnings.length, 1);
+    const { mutations } = indexMutations([record]);
+
+    const mutation = mutations.get("m1");
+    assert.ok(mutation);
+    assert.deepEqual(mutation.observations[0].tests, []);
+    assert.equal(mutation.observations[0].decisiveProcess, null);
 });
 
-test("parseReviewsJson treats an empty body as no reviews, not an error", () => {
-    const { reviews, error } = parseReviewsJson("");
+test.each(["", "  ", "{}", '{"m1":"invalid"}', '{"m1":null}'])("parseReviewsJson finds no reviews in %j", (input) => {
+    const { reviews, error } = parseReviewsJson(input);
 
     assert.equal(error, null);
     assert.equal(reviews.size, 0);
@@ -99,25 +114,16 @@ test("parseReviewsJson reads a JSON object keyed by mutation id", () => {
     assert.deepEqual(reviews.get("m1"), record);
 });
 
-test("parseReviewsJson reports malformed JSON as one error for the whole file", () => {
-    const { reviews, error } = parseReviewsJson("not json");
+test.each([
+    ["not json", "not valid JSON"],
+    ["[1,2,3]", "JSON object"],
+    ["null", "JSON object"],
+    ["42", "JSON object"],
+])("parseReviewsJson reports a file error for %s", (input, message) => {
+    const { reviews, error } = parseReviewsJson(input);
 
     assert.equal(reviews.size, 0);
-    assert.ok(error?.includes("not valid JSON"), error ?? "no error");
-});
-
-test("parseReviewsJson rejects a top-level array or scalar", () => {
-    const { reviews, error } = parseReviewsJson("[1,2,3]");
-
-    assert.equal(reviews.size, 0);
-    assert.ok(error?.includes("JSON object"), error ?? "no error");
-});
-
-test("parseReviewsJson skips a key whose value is not an object", () => {
-    const { reviews, error } = parseReviewsJson(JSON.stringify({ m1: "not an object" }));
-
-    assert.equal(error, null);
-    assert.equal(reviews.size, 0);
+    assert.ok(error?.includes(message), error ?? "no error");
 });
 
 function mutatorIndex() {
@@ -137,20 +143,26 @@ test("summariseMutators counts mutations, not observations, and sorts by name", 
 });
 
 test("summariseMutators groups a report with no recorded mutator name under an empty name", () => {
-    const mutations = indexMutations([
-        observation({ mutation: { ...observation().mutation, id: "m1", mutatorName: undefined as unknown as string } }),
-    ]).mutations;
+    const { records } = parseJsonl<ObservationRecord>('{"runId":"r","mutation":{"id":"m1"}}');
+
+    const { mutations } = indexMutations(records);
 
     assert.deepEqual(summariseMutators(mutations), [{ name: "", mutationCount: 1 }]);
+    assert.deepEqual([...filterByMutator(mutations, "").keys()], ["m1"]);
 });
 
-test("filterByMutator keeps only that mutator's mutations, with their observations intact", () => {
-    const filtered = filterByMutator(mutatorIndex(), "Plus");
+test.each([
+    { name: "Plus", ids: ["m1", "m3"], observations: [2, 1] },
+    { name: "TrueValue", ids: ["m2"], observations: [1] },
+    { name: "Absent", ids: [], observations: [] },
+])("filterByMutator preserves observations for $name", ({ name, ids, observations }) => {
+    const mutations = mutatorIndex();
 
-    assert.deepEqual([...filtered.keys()], ["m1", "m3"]);
-    assert.equal(filtered.get("m1")?.observations.length, 2);
-});
+    const filtered = filterByMutator(mutations, name);
 
-test("filterByMutator returns an empty map for a mutator absent from the report", () => {
-    assert.equal(filterByMutator(mutatorIndex(), "Nope").size, 0);
+    assert.deepEqual([...filtered.keys()], ids);
+    assert.deepEqual(
+        [...filtered.values()].map((mutation) => mutation.observations.length),
+        observations,
+    );
 });

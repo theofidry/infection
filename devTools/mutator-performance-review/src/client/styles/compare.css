@@ -1,0 +1,78 @@
+/* One chart per row rather than a two-up grid: chart height follows the mutator count, so columns
+   would leave ragged gaps, and a wide bar is what makes short bars comparable. */
+.compare-grid {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+.compare-card h3 {
+    font-size: var(--font-size-caption);
+    margin: 0;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-uppercase);
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-4);
+}
+.compare-better {
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: var(--weight-regular);
+    font-size: var(--font-size-fine);
+    color: var(--text-muted);
+    border: var(--border-default);
+    border-radius: var(--radius-pill);
+    padding: 1px 7px;
+}
+.compare-card .desc {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+    margin: var(--space-4) 0 0;
+    line-height: var(--leading-compact);
+}
+.chart-wrap {
+    position: relative;
+    margin-block-start: var(--space-6);
+}
+.compare-legend {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+    margin: var(--space-4) 0 0;
+    line-height: var(--leading-compact);
+}
+.compare-missing {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+    margin: var(--space-5) 0 0;
+    line-height: var(--leading-compact);
+}
+
+.chart-values {
+    margin-block-start: var(--space-4);
+    font-size: var(--font-size-small);
+
+    & summary {
+        cursor: pointer;
+        color: var(--accent);
+    }
+    & table {
+        inline-size: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+    }
+    & th,
+    & td {
+        padding: var(--space-2);
+        border-block-end: var(--border-default);
+        text-align: start;
+    }
+    & td {
+        text-align: end;
+    }
+}
+@media (forced-colors: active) {
+    .chart-wrap {
+        display: none;
+    }
+}

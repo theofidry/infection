@@ -1,0 +1,204 @@
+.stats {
+    display: flex;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    font-size: var(--font-size-small);
+}
+.chip {
+    border: var(--border-default);
+    background: var(--bg-sunken);
+    border-radius: var(--radius-pill);
+    padding: 3px var(--space-5);
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+.chip b {
+    color: var(--text);
+}
+.metrics-progress {
+    padding: var(--space-7) var(--space-9);
+    margin-block-start: var(--space-7);
+}
+.metrics-progress .review-progress-label {
+    font-size: var(--font-size-body);
+    margin-block-end: var(--space-4);
+}
+.metrics-progress .review-progress-bar {
+    height: 0.875rem;
+}
+.status-breakdown {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-12);
+    flex-wrap: wrap;
+    margin-block-start: var(--space-7);
+}
+.donut-box {
+    flex-shrink: 0;
+    margin-block-start: var(--space-3);
+}
+.donut-box canvas {
+    display: block;
+}
+.donut-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    font-size: var(--font-size-compact);
+}
+.donut-legend li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+.donut-legend .swatch {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+.donut-legend .status-name {
+    color: var(--text);
+    min-width: 8.125rem;
+}
+.donut-legend .status-value {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.non-evaluated-card {
+    flex: 1;
+    min-width: 15rem;
+    padding: var(--space-7) var(--space-8);
+}
+.non-evaluated-card h3 {
+    font-size: var(--font-size-compact);
+    margin: 0 0 var(--space-3);
+    color: var(--text);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-uppercase);
+}
+.non-evaluated-card .desc {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+    margin: 0 0 var(--space-5);
+    line-height: var(--leading-compact);
+}
+.non-evaluated-card ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    font-size: var(--font-size-compact);
+}
+.non-evaluated-card li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--border-default);
+}
+.non-evaluated-card li:first-child {
+    padding-block-start: 0;
+    border-block-start: none;
+}
+.non-evaluated-card .status-name {
+    color: var(--text);
+}
+.non-evaluated-card .status-value {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.metrics-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-14);
+    max-width: 56.25rem;
+    margin: 0 auto;
+    padding: var(--space-12) var(--space-14) var(--space-20);
+}
+
+/* Scopes every figure below it to one mutator, so it sits above the first section rather than
+   inside Overview - it governs the whole page, not just the chips underneath it. */
+.metrics-scope {
+    display: flex;
+    align-items: center;
+    gap: var(--space-5);
+    flex-wrap: wrap;
+    margin-block-end: calc(-1 * var(--space-4));
+}
+.metrics-scope label {
+    font-size: var(--font-size-label);
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-uppercase);
+}
+.metrics-scope select {
+    padding: 5px var(--space-4);
+    max-width: 17.5rem;
+}
+.metrics-scope-hint {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+}
+
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
+    gap: var(--space-6);
+}
+.metric-card .label {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-uppercase);
+}
+.metric-card .value {
+    font-size: var(--font-size-metric);
+    font-weight: var(--weight-bold);
+    margin-block-start: var(--space-3);
+    color: var(--text);
+}
+.metric-card .value.value-good {
+    color: var(--success-text);
+}
+.metric-card .value.value-critical {
+    color: var(--danger);
+}
+.metric-card .desc {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+    margin-block-start: var(--space-4);
+    line-height: var(--leading-compact);
+}
+.metric-card .formula {
+    margin-block-start: var(--space-5);
+}
+.metric-card .formula summary {
+    cursor: pointer;
+    font-size: var(--font-size-fine);
+    font-weight: var(--weight-semibold);
+    color: var(--accent);
+    user-select: none;
+}
+.metric-card .formula-text {
+    margin-block-start: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    background: var(--bg-sunken);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-caption);
+    color: var(--text);
+    line-height: var(--leading-body);
+}
+.metric-card .formula-legend {
+    margin-block-start: var(--space-3);
+    font-size: var(--font-size-fine);
+    color: var(--text-muted);
+    line-height: var(--leading-compact);
+}
