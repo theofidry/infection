@@ -1,204 +1,143 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  handleGetReviews,
-  handlePostReviews,
-  handleReloadEvents,
-  handleReport,
-  router,
-  serveStatic,
-} from "./server.ts";
+import { beforeEach, test } from "vitest";
+import { createApp } from "./server.ts";
 
-function postReview(path: string, body: unknown): Promise<Response> {
-  return handlePostReviews(
-    new Request("http://localhost/api/reviews", { method: "POST", body: JSON.stringify(body) }),
-    path,
-  );
-}
+let dir: string;
+let reportPath: string;
+let reviewsPath: string;
+let app: ReturnType<typeof createApp>;
 
-Deno.test("handleReport returns 404 with a helpful message when the report file does not exist", async () => {
-  const dir = await Deno.makeTempDir();
-  const response = await handleReport(join(dir, "missing.jsonl"));
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "mutator-performance-review-"));
+  reportPath = join(dir, "report.jsonl");
+  reviewsPath = join(dir, "reviews.json");
+  app = createApp(reportPath, reviewsPath);
 
-  assert.equal(response.status, 404);
-  assert.ok((await response.text()).includes("missing.jsonl"));
+  return () => rm(dir, { recursive: true, force: true });
 });
 
-Deno.test("handleReport returns the raw file bytes unmodified", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "report.jsonl");
-  await Deno.writeTextFile(path, '{"a":1}\n{"a":2}\n');
+function postReview(body: unknown) {
+  return app.request("/api/reviews", { method: "POST", body: JSON.stringify(body) });
+}
 
-  const response = await handleReport(path);
+test("GET /api/report returns 404 with a helpful message when the report file does not exist", async () => {
+  const response = await app.request("/api/report");
+
+  assert.equal(response.status, 404);
+  assert.ok((await response.text()).includes("report.jsonl"));
+});
+
+test("GET /api/report returns the raw file bytes unmodified", async () => {
+  await writeFile(reportPath, '{"a":1}\n{"a":2}\n');
+
+  const response = await app.request("/api/report");
 
   assert.equal(response.status, 200);
   assert.equal(await response.text(), '{"a":1}\n{"a":2}\n');
 });
 
-Deno.test("handleGetReviews returns an empty JSON object when no reviews have been written yet", async () => {
-  const dir = await Deno.makeTempDir();
-  const response = await handleGetReviews(join(dir, "reviews.json"));
+test("GET /api/reviews returns an empty JSON object when no reviews have been written yet", async () => {
+  const response = await app.request("/api/reviews");
 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
   assert.deepEqual(JSON.parse(await response.text()), {});
 });
 
-Deno.test("handlePostReviews creates the file (and its parent directory) and stores one entry per mutation id", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "nested", "reviews.json");
+test("POST /api/reviews creates the file (and its parent directory) and stores one entry per mutation id", async () => {
+  reviewsPath = join(dir, "nested", "reviews.json");
+  app = createApp(reportPath, reviewsPath);
 
-  const first = await postReview(path, { mutationId: "m1", classification: "actionable — tests" });
-  const second = await postReview(path, { mutationId: "m2", classification: "cannot determine" });
+  const first = await postReview({ mutationId: "m1", classification: "actionable — tests" });
+  const second = await postReview({ mutationId: "m2", classification: "cannot determine" });
 
   assert.equal(first.status, 204);
   assert.equal(second.status, 204);
 
-  const stored = JSON.parse(await Deno.readTextFile(path));
+  const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
   assert.deepEqual(stored, {
     m1: { mutationId: "m1", classification: "actionable — tests" },
     m2: { mutationId: "m2", classification: "cannot determine" },
   });
 });
 
-Deno.test("handlePostReviews replaces (does not duplicate) the entry for an already-reviewed mutation", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
+test("POST /api/reviews replaces (does not duplicate) the entry for an already-reviewed mutation", async () => {
+  await postReview({ mutationId: "m1", classification: "actionable — tests", rationale: "first pass" });
+  await postReview({ mutationId: "m1", classification: "cannot determine", rationale: "changed my mind" });
 
-  await postReview(path, { mutationId: "m1", classification: "actionable — tests", rationale: "first pass" });
-  await postReview(path, { mutationId: "m1", classification: "cannot determine", rationale: "changed my mind" });
-
-  const stored = JSON.parse(await Deno.readTextFile(path));
+  const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
   assert.deepEqual(Object.keys(stored), ["m1"]);
   assert.equal(stored.m1.classification, "cannot determine");
   assert.equal(stored.m1.rationale, "changed my mind");
 });
 
-Deno.test("handlePostReviews leaves other mutations' reviews untouched when one is updated", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
+test("POST /api/reviews leaves other mutations' reviews untouched when one is updated", async () => {
+  await postReview({ mutationId: "m1", classification: "actionable — tests" });
+  await postReview({ mutationId: "m2", classification: "non-actionable — equivalent" });
+  await postReview({ mutationId: "m1", classification: "non-actionable — redundant" });
 
-  await postReview(path, { mutationId: "m1", classification: "actionable — tests" });
-  await postReview(path, { mutationId: "m2", classification: "non-actionable — equivalent" });
-  await postReview(path, { mutationId: "m1", classification: "non-actionable — redundant" });
-
-  const stored = JSON.parse(await Deno.readTextFile(path));
+  const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
   assert.equal(stored.m1.classification, "non-actionable — redundant");
   assert.equal(stored.m2.classification, "non-actionable — equivalent");
 });
 
-Deno.test("handlePostReviews removes the entry when posted with an empty classification (un-reviewing)", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
+test("POST /api/reviews removes the entry when posted with an empty classification (un-reviewing)", async () => {
+  await postReview({ mutationId: "m1", classification: "actionable — tests" });
+  await postReview({ mutationId: "m2", classification: "non-actionable — equivalent" });
+  await postReview({ mutationId: "m1", classification: "", rationale: "leftover notes, still not classified" });
 
-  await postReview(path, { mutationId: "m1", classification: "actionable — tests" });
-  await postReview(path, { mutationId: "m2", classification: "non-actionable — equivalent" });
-  await postReview(path, { mutationId: "m1", classification: "", rationale: "leftover notes, still not classified" });
-
-  const stored = JSON.parse(await Deno.readTextFile(path));
+  const stored = JSON.parse(await readFile(reviewsPath, "utf8"));
   assert.deepEqual(Object.keys(stored), ["m2"]);
 });
 
-Deno.test("handlePostReviews un-reviewing a mutation with no stored review is a harmless no-op", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
-
-  const response = await postReview(path, { mutationId: "m1", classification: "" });
+test("POST /api/reviews un-reviewing a mutation with no stored review is a harmless no-op", async () => {
+  const response = await postReview({ mutationId: "m1", classification: "" });
 
   assert.equal(response.status, 204);
-  assert.deepEqual(JSON.parse(await Deno.readTextFile(path)), {});
+  assert.deepEqual(JSON.parse(await readFile(reviewsPath, "utf8")), {});
 });
 
-Deno.test("handlePostReviews does not leave a temp file behind after a successful write", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
+test("POST /api/reviews does not leave a temp file behind after a successful write", async () => {
+  await postReview({ mutationId: "m1", classification: "actionable — tests" });
 
-  await postReview(path, { mutationId: "m1", classification: "actionable — tests" });
-
-  const entries = [...Deno.readDirSync(dir)].map((e) => e.name);
+  const entries = await readdir(dir);
   assert.deepEqual(entries, ["reviews.json"]);
 });
 
-Deno.test("handlePostReviews rejects a record without a mutationId", async () => {
-  const dir = await Deno.makeTempDir();
-  const response = await postReview(join(dir, "reviews.json"), { classification: "actionable — tests" });
+test("POST /api/reviews rejects a record without a mutationId", async () => {
+  const response = await postReview({ classification: "actionable — tests" });
 
   assert.equal(response.status, 400);
 });
 
-Deno.test("handlePostReviews rejects a non-JSON body", async () => {
-  const dir = await Deno.makeTempDir();
-  const response = await handlePostReviews(
-    new Request("http://localhost/api/reviews", { method: "POST", body: "not json" }),
-    join(dir, "reviews.json"),
-  );
+test("POST /api/reviews rejects a non-JSON body", async () => {
+  const response = await app.request("/api/reviews", { method: "POST", body: "not json" });
 
   assert.equal(response.status, 400);
 });
 
-Deno.test("handleGetReviews 500s instead of discarding a corrupt reviews file", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
-  await Deno.writeTextFile(path, "not json");
+test("GET /api/reviews reports an error for a corrupt reviews file", async () => {
+  await writeFile(reviewsPath, "not json");
 
-  const response = await handleGetReviews(path);
+  const response = await app.request("/api/reviews");
 
   assert.equal(response.status, 500);
 });
 
-Deno.test("handlePostReviews 500s (and does not overwrite) when the existing reviews file is corrupt", async () => {
-  const dir = await Deno.makeTempDir();
-  const path = join(dir, "reviews.json");
-  await Deno.writeTextFile(path, "not json");
+test("POST /api/reviews refuses to overwrite a corrupt reviews file", async () => {
+  await writeFile(reviewsPath, "not json");
 
-  const response = await postReview(path, { mutationId: "m1", classification: "actionable — tests" });
+  const response = await postReview({ mutationId: "m1", classification: "actionable — tests" });
 
   assert.equal(response.status, 500);
-  assert.equal(await Deno.readTextFile(path), "not json"); // untouched, not clobbered with just the new record
+  assert.equal(await readFile(reviewsPath, "utf8"), "not json"); // untouched, not clobbered with just the new record
 });
 
-Deno.test("serveStatic serves index.html for /", async () => {
-  const response = await serveStatic("/");
+test("rejects unsupported methods", async () => {
+  const response = await app.request("/api/reviews", { method: "PUT" });
 
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
-});
-
-Deno.test("serveStatic 404s an unknown path and refuses to escape the public directory", async () => {
-  const missing = await serveStatic("/does-not-exist.js");
-  assert.equal(missing.status, 404);
-
-  const traversal = await serveStatic("/../server.ts");
-  assert.equal(traversal.status, 404);
-});
-
-Deno.test("router dispatches GET/POST /api/reviews and GET /api/report distinctly from static files", async () => {
-  const reviews = await router(new Request("http://localhost/api/reviews"));
-  assert.notEqual(reviews.headers.get("content-type"), "text/html; charset=utf-8");
-
-  const notFound = await router(new Request("http://localhost/api/reviews", { method: "PUT" }));
-  assert.equal(notFound.status, 404);
-
-  const index = await router(new Request("http://localhost/"));
-  assert.equal(index.headers.get("content-type"), "text/html; charset=utf-8");
-});
-
-Deno.test("handleReloadEvents opens an SSE stream with a connected preamble", async () => {
-  const response = handleReloadEvents();
-
-  assert.equal(response.headers.get("content-type"), "text/event-stream");
-
-  const reader = response.body?.getReader();
-  assert.ok(reader);
-  const { value } = await reader.read();
-  assert.equal(new TextDecoder().decode(value), ": connected\n\n");
-
-  await reader.cancel();
-});
-
-Deno.test("router dispatches GET /api/reload-events to the SSE stream", async () => {
-  const response = await router(new Request("http://localhost/api/reload-events"));
-
-  assert.equal(response.headers.get("content-type"), "text/event-stream");
-  await response.body?.cancel();
+  assert.equal(response.status, 404);
 });

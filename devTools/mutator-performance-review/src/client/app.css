@@ -29,7 +29,7 @@
   --status-6: #008300;
   /* Reference band and median line on the Compare charts. Deliberately a neutral, not a hue: it is
      context behind the data, and a colour here would read as a second series. */
-  --reference-band: rgba(97, 101, 107, .10);
+  --reference-band: rgba(97, 101, 107, 0.1);
   --reference-line: #9ba0a8;
 }
 @media (prefers-color-scheme: dark) {
@@ -56,7 +56,7 @@
     --status-4: #c98500;
     --status-5: #d55181;
     --status-6: #008300;
-    --reference-band: rgba(154, 158, 166, .13);
+    --reference-band: rgba(154, 158, 166, 0.13);
     --reference-line: #6e737b;
   }
 }
@@ -69,7 +69,13 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font:
+    14px / 1.5 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Helvetica,
+    Arial,
+    sans-serif;
 }
 body {
   display: flex;
@@ -130,7 +136,7 @@ header .spacer {
   margin: 0 0 10px;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 .subsection-heading {
   font-size: 12px;
@@ -239,7 +245,7 @@ header .spacer {
   margin: 0 0 6px;
   color: var(--text);
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 .non-evaluated-card .desc {
   font-size: 11.5px;
@@ -346,7 +352,7 @@ main {
   display: flex;
   gap: 6px;
 }
-#sidebar input[type=search] {
+#sidebar input[type="search"] {
   flex: 1;
   border: 1px solid var(--border);
   background: var(--bg-sunken);
@@ -435,7 +441,7 @@ main {
   margin: 0 0 10px;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 
 #m-header h2 {
@@ -553,7 +559,7 @@ pre.diff .hunk {
 .classification-option:hover {
   border-color: var(--accent);
 }
-.classification-option input[type=radio] {
+.classification-option input[type="radio"] {
   margin-top: 3px;
   accent-color: var(--accent);
   flex-shrink: 0;
@@ -593,7 +599,7 @@ pre.diff .hunk {
   margin-bottom: 4px;
 }
 .field textarea,
-.field input[type=text] {
+.field input[type="text"] {
   width: 100%;
   border: 1px solid var(--border);
   background: var(--bg-sunken);
@@ -620,7 +626,9 @@ pre.diff .hunk {
   pointer-events: none;
   opacity: 0;
   transform: translateY(8px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
 }
 .toast.visible {
   opacity: 1;
@@ -662,7 +670,7 @@ pre.diff .hunk {
   font-size: 13px;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 .metrics-scope select {
   border: 1px solid var(--border);
@@ -696,7 +704,7 @@ pre.diff .hunk {
   margin: 0;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -749,7 +757,7 @@ pre.diff .hunk {
   font-size: 11.5px;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 .metric-card .value {
   font-size: 26px;

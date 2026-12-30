@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { indexMutations, parseJsonl } from "./parse.ts";
 import { computeMetrics, computeMutatorMetrics, MIN_SPREAD_SAMPLE, summariseSpread } from "./metrics.ts";
@@ -6,7 +8,7 @@ import type { ObservationRecord, ReviewRecord } from "./types.ts";
 const fixtureUrl = new URL("../../testdata/sample-report.jsonl", import.meta.url);
 
 async function loadFixtureMutations() {
-  const text = await Deno.readTextFile(fixtureUrl);
+  const text = await readFile(fixtureUrl, "utf8");
   const { records, errors } = parseJsonl<ObservationRecord>(text);
   assert.deepEqual(errors, []);
   return indexMutations(records).mutations;
@@ -21,7 +23,7 @@ function review(mutationId: string, classification: string): ReviewRecord {
   return { mutationId, reviewer: "a", classification, rationale: null, proposedImprovement: null, uncertainty: null };
 }
 
-Deno.test("computeMetrics: syntactic validity, workload, runtime, and instability on the sample fixture", async () => {
+test("computeMetrics: syntactic validity, workload, runtime, and instability on the sample fixture", async () => {
   const mutations = await loadFixtureMutations();
   const metrics = computeMetrics(mutations, new Map());
 
@@ -37,7 +39,7 @@ Deno.test("computeMetrics: syntactic validity, workload, runtime, and instabilit
   assert.ok(Math.abs(metrics.runtime - 0.06) < 1e-9); // 0.031 + 0.029
 });
 
-Deno.test("computeMetrics: actionability and unresolved proportion are derived from reviews, excluding cannot-determine from the classified denominator", async () => {
+test("computeMetrics: actionability and unresolved proportion are derived from reviews, excluding cannot-determine from the classified denominator", async () => {
   const mutations = await loadFixtureMutations();
   const reviews: ReviewRecord[] = [
     {
@@ -73,7 +75,7 @@ Deno.test("computeMetrics: actionability and unresolved proportion are derived f
   assert.equal(metrics.reviewedCount, 3);
 });
 
-Deno.test("computeMetrics: a review for a mutation id no longer in the report is excluded from reviewedCount and actionability", async () => {
+test("computeMetrics: a review for a mutation id no longer in the report is excluded from reviewedCount and actionability", async () => {
   const mutations = await loadFixtureMutations();
   const reviews = toReviewsMap([
     {
@@ -101,7 +103,7 @@ Deno.test("computeMetrics: a review for a mutation id no longer in the report is
   assert.equal(metrics.actionabilityRate, 1); // not diluted/skewed by the orphaned entry either
 });
 
-Deno.test("computeMetrics: a stored review with an empty classification does not count as reviewed", async () => {
+test("computeMetrics: a stored review with an empty classification does not count as reviewed", async () => {
   const mutations = await loadFixtureMutations();
   const reviews = toReviewsMap([
     {
@@ -130,7 +132,7 @@ Deno.test("computeMetrics: a stored review with an empty classification does not
   assert.equal(metrics.actionabilityRate, 1);
 });
 
-Deno.test("computeMetrics: the non-actionable subcategories share Actionability's denominator, so together they partition the classified mutations", async () => {
+test("computeMetrics: the non-actionable subcategories share Actionability's denominator, so together they partition the classified mutations", async () => {
   const mutations = await loadFixtureMutations();
   const reviews = toReviewsMap([
     review("mutation-1", "actionable — tests"),
@@ -153,7 +155,7 @@ Deno.test("computeMetrics: the non-actionable subcategories share Actionability'
   assert.ok(Math.abs(total - 1) < 1e-9);
 });
 
-Deno.test("computeMetrics: rates are null rather than divide-by-zero when there is no denominator", () => {
+test("computeMetrics: rates are null rather than divide-by-zero when there is no denominator", () => {
   const metrics = computeMetrics(new Map(), new Map());
 
   assert.equal(metrics.syntacticValidityRate, null);
@@ -164,7 +166,7 @@ Deno.test("computeMetrics: rates are null rather than divide-by-zero when there 
   assert.equal(metrics.reviewedCount, 0);
 });
 
-Deno.test("computeMetrics: reviews are keyed by mutation id, so a reclassification simply replaces the prior one", async () => {
+test("computeMetrics: reviews are keyed by mutation id, so a reclassification simply replaces the prior one", async () => {
   const mutations = await loadFixtureMutations();
   const reviews = toReviewsMap([
     {
@@ -182,7 +184,7 @@ Deno.test("computeMetrics: reviews are keyed by mutation id, so a reclassificati
   assert.equal(metrics.actionabilityRate, 0);
 });
 
-Deno.test("computeMetrics: means are per observation, and runtime's denominator excludes untimed observations", async () => {
+test("computeMetrics: means are per observation, and runtime's denominator excludes untimed observations", async () => {
   const metrics = computeMetrics(await loadFixtureMutations(), new Map());
 
   // mutation-1 twice + mutation-2 once; mutation-3 is "not covered" so no process ran for it.
@@ -193,19 +195,25 @@ Deno.test("computeMetrics: means are per observation, and runtime's denominator 
   assert.ok(Math.abs((metrics.meanTestsSelected ?? 0) - 2 / 3) < 1e-9);
 });
 
-Deno.test("computeMetrics: means are null rather than zero when nothing was observed", () => {
+test("computeMetrics: means are null rather than zero when nothing was observed", () => {
   const metrics = computeMetrics(new Map(), new Map());
 
   assert.equal(metrics.meanRuntimeSeconds, null);
   assert.equal(metrics.meanTestsSelected, null);
 });
 
-Deno.test("computeMutatorMetrics: one entry per mutator, each scoped to that mutator's mutations", async () => {
+test("computeMutatorMetrics: one entry per mutator, each scoped to that mutator's mutations", async () => {
   const perMutator = computeMutatorMetrics(await loadFixtureMutations(), new Map());
 
   // Every fixture mutator generated exactly one mutation, so the count tie breaks on name.
-  assert.deepEqual(perMutator.map((m) => m.name), ["FalseValue", "Plus", "TrueValue"]);
-  assert.deepEqual(perMutator.map((m) => m.mutationCount), [1, 1, 1]);
+  assert.deepEqual(
+    perMutator.map((m) => m.name),
+    ["FalseValue", "Plus", "TrueValue"],
+  );
+  assert.deepEqual(
+    perMutator.map((m) => m.mutationCount),
+    [1, 1, 1],
+  );
 
   const [falseValue, plus, trueValue] = perMutator;
   assert.equal(falseValue.metrics.evaluated, 0); // its only mutation is "not covered"
@@ -216,7 +224,7 @@ Deno.test("computeMutatorMetrics: one entry per mutator, each scoped to that mut
   assert.equal(trueValue.metrics.instabilityRate, null); // observed once, nothing to compare
 });
 
-Deno.test("computeMutatorMetrics: orders by mutation count descending before name", async () => {
+test("computeMutatorMetrics: orders by mutation count descending before name", async () => {
   const mutations = await loadFixtureMutations();
   const extra = mutations.get("mutation-2");
   assert.ok(extra !== undefined);
@@ -224,27 +232,30 @@ Deno.test("computeMutatorMetrics: orders by mutation count descending before nam
 
   const perMutator = computeMutatorMetrics(mutations, new Map());
 
-  assert.deepEqual(perMutator.map((m) => [m.name, m.mutationCount]), [
-    ["TrueValue", 2],
-    ["FalseValue", 1],
-    ["Plus", 1],
-  ]);
+  assert.deepEqual(
+    perMutator.map((m) => [m.name, m.mutationCount]),
+    [
+      ["TrueValue", 2],
+      ["FalseValue", 1],
+      ["Plus", 1],
+    ],
+  );
 });
 
-Deno.test("summariseSpread: quartiles interpolate linearly (type 7) and ignore the order values arrive in", () => {
+test("summariseSpread: quartiles interpolate linearly (type 7) and ignore the order values arrive in", () => {
   // Shuffled on purpose: the caller passes chart rows, which are sorted by value, not by mutator.
   assert.deepEqual(summariseSpread([4, 1, 5, 2, 3]), { p25: 2, median: 3, p75: 4 });
   assert.deepEqual(summariseSpread([1, 2, 3, 4, 5, 6]), { p25: 2.25, median: 3.5, p75: 4.75 });
 });
 
-Deno.test("summariseSpread: no band below the minimum sample, where a quartile would be noise", () => {
+test("summariseSpread: no band below the minimum sample, where a quartile would be noise", () => {
   const justUnder = Array.from({ length: MIN_SPREAD_SAMPLE - 1 }, (_, i) => i + 1);
 
   assert.equal(summariseSpread(justUnder), null);
   assert.notEqual(summariseSpread([...justUnder, MIN_SPREAD_SAMPLE]), null);
 });
 
-Deno.test("summariseSpread: no band when the middle half is a single value, as on an all-100% metric", () => {
+test("summariseSpread: no band when the middle half is a single value, as on an all-100% metric", () => {
   assert.equal(summariseSpread([1, 1, 1, 1, 1, 1]), null);
   // One outlier still leaves P25 == P75 == 1: the band would sit on top of its own median.
   assert.equal(summariseSpread([0, 1, 1, 1, 1, 1]), null);

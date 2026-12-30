@@ -6,9 +6,8 @@ A review UI for classifying mutations from the append-only mutator-performance J
 make mutator-performance-review
 ```
 
-Then open <http://localhost:8000>. This starts a small Deno server (via `docker compose`, so nothing needs to be
-installed locally beyond Docker) that serves the review page and reads/writes the report and reviews files directly from
-`var/`:
+Open <http://localhost:8000>. Docker Compose starts Vite and the Hono API on Node.js 26.
+Docker is the only local prerequisite. The API uses two files under `var/`.
 
 - `var/mutator-performance.jsonl` — the report, produced by Infection's `logs.mutatorPerformance` (read-only from this
   tool's perspective). Append-only: one line per observation, because repeated runs of the same mutation are legitimate
@@ -56,34 +55,40 @@ tab, so it's visible there rather than tucked away in Metrics.
    either, both would just duplicate what a reload already does — `var/mutator-performance-reviews.json` is already the
    file to read, share, or join with the raw observations; open it directly.
 
-Editing `src/client/app.ts`, anything under `src/shared/`, `public/index.html`, or `public/app.css` while
-`make mutator-performance-review` is running takes effect automatically — the server rebuilds `public/app.js` (via
-esbuild's watch API) and pushes a reload to any open browser tab over Server-Sent Events. No container restart, no
-manual browser refresh. Editing `src/server.ts` (or the `Dockerfile`/`deno.json`) needs the usual
-`docker compose up --build`, since that's the server process itself — but once the new server is up, the browser's SSE
-connection dropping and reconnecting triggers a reload for that too, so there's still nothing to click.
+## Development
 
-## Architecture
+Vite serves `index.html` and `src/client/app.ts`. It updates the browser when you edit the HTML,
+CSS or client modules, including imports from `src/shared/`. Hono handles the API routes in
+`src/server.ts`. Vite loads server edits on the next request. Restart with
+`make mutator-performance-review` after changing dependencies, Vite configuration, the Makefile or the Dockerfile.
 
-```
-devTools/mutator-performance-review/
-  Dockerfile           # denoland/deno base image
-  deno.json             # tasks: serve, test, check, build:client
-  src/
-    shared/              # parsing, indexing, and metrics logic — no DOM, unit-tested with `deno test`
-    client/app.ts         # browser entrypoint (bundled to public/app.js by esbuild)
-    server.ts              # Deno.serve: static files + /api/report + /api/reviews (GET/POST) +
-                            #   /api/reload-events (SSE) + the hot-reload watch/rebuild loop
-  public/                 # index.html + app.css are committed; app.js is generated (gitignored)
-  testdata/                # fixtures for the shared-module tests
+The browser parses and indexes observations and computes metrics. Vitest tests those functions
+directly and exercises the Hono routes against temporary files.
+
+From the repository root, run the checks in Docker.
+
+```bash
+docker compose run --rm --build mutator-performance-review make test
 ```
 
-All parsing, indexing, and metrics computation (syntactic validity, review-driven actionability and its non-actionable
-subcategories, unresolved proportion, outcome instability, and the per-observation means the Compare tab charts)
-happens client-side, in the modules under `src/shared/`, unit-tested directly with `deno test`.
-The server is otherwise thin: it serves static files, reads/writes the two JSONL and JSON files
-(without parsing or validating their content beyond checking that a posted review has a `mutationId`), and runs the
-hot-reload watcher.
+For local development in `devTools/mutator-performance-review/`, use GNU Make, Node.js 26.15.1 and npm 11.21.3
+to match the Docker image. npm enforces engine requirements, checks peer dependencies and blocks
+Git dependencies. A seven-day cooldown applies when npm resolves new versions.
+`make install` runs `npm clean-install` to install the versions recorded in the lockfile.
 
-Run `make mutator-performance-review` to start it, or, with a local Deno install, `deno task test` / `deno task check`
-from this directory to run the test suite or type-checker without Docker.
+```bash
+make install
+make test
+make serve
+```
+
+Run `make help` to list all targets. Use `make cs` (or `make cs-fix`) locally to apply formatting.
+`make cs-check` checks formatting without writing files.
+
+`make test` runs `make autoreview` followed by `make test-unit` (Vitest). The autoreview target
+checks formatting, TypeScript types and Biome lint rules, then runs `make audit`.
+The audit uses `npm audit --omit=dev` to check Hono, Chart.js and their dependencies.
+Run `npm audit` separately to include development tools such as Vite and its Hono plugin.
+
+Both modes resolve relative report and review paths from the repository root.
+Compose mounts `var/` for data. Mount any additional data directories you use in `docker-compose.yml`.

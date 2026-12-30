@@ -48,11 +48,7 @@ const EVALUATED_STATUS_ORDER: readonly string[] = [
 ];
 
 /** Fixed display order for the "Non-evaluated mutations" card (see renderStatusChart()), roughly by how often each turns up in practice. */
-const NOT_EVALUATED_STATUS_ORDER: readonly string[] = [
-  STATUS.NOT_COVERED,
-  STATUS.SKIPPED,
-  STATUS.IGNORED,
-];
+const NOT_EVALUATED_STATUS_ORDER: readonly string[] = [STATUS.NOT_COVERED, STATUS.SKIPPED, STATUS.IGNORED];
 
 /** Resolves a CSS custom property to a concrete color — Canvas 2D fills don't understand `var()`. */
 function token(name: string): string {
@@ -332,9 +328,8 @@ function renderReviewProgress(
   b.textContent = `${reviewed} / ${total}`;
   label.append(b, " reviewed");
 
-  el(ids.bar).title = total > 0
-    ? `${reviewed} of ${total} mutations reviewed (${pctDone.toFixed(0)}%)`
-    : "No mutations to review yet";
+  el(ids.bar).title =
+    total > 0 ? `${reviewed} of ${total} mutations reviewed (${pctDone.toFixed(0)}%)` : "No mutations to review yet";
   el(ids.fill).style.width = `${pctDone}%`;
 }
 
@@ -354,10 +349,7 @@ function renderStats(mutations: ReadonlyMap<string, IndexedMutation>): void {
     }
   }
 
-  const chips: string[] = [
-    `Runs: <b>${runIds.size}</b>`,
-    `Mutations: <b>${mutations.size}</b>`,
-  ];
+  const chips: string[] = [`Runs: <b>${runIds.size}</b>`, `Mutations: <b>${mutations.size}</b>`];
   // Evaluated statuses get the donut below, NOT_EVALUATED ones get their own "Non-evaluated
   // mutations" card (both in renderStatusChart()) — a chip here is the fallback for a status this
   // UI doesn't recognize as either, so a future native status still shows up somewhere.
@@ -383,7 +375,10 @@ const centerTextPlugin = {
   afterDraw(chart: Chart): void {
     const total = (chart.config.data.datasets[0] as { total?: number }).total;
     if (total === undefined) return;
-    const { ctx, chartArea: { left, right, top, bottom } } = chart;
+    const {
+      ctx,
+      chartArea: { left, right, top, bottom },
+    } = chart;
     const cx = (left + right) / 2;
     const cy = (top + bottom) / 2;
     const style = getComputedStyle(chart.canvas);
@@ -416,9 +411,9 @@ function renderStatusChart(counts: Record<string, number>): void {
   statusChart?.destroy();
   statusChart = undefined;
 
-  const segments = EVALUATED_STATUS_ORDER
-    .map((status) => ({ status, count: counts[status] ?? 0 }))
-    .filter((s) => s.count > 0);
+  const segments = EVALUATED_STATUS_ORDER.map((status) => ({ status, count: counts[status] ?? 0 })).filter(
+    (s) => s.count > 0,
+  );
   const total = segments.reduce((sum, s) => sum + s.count, 0);
 
   if (total > 0) {
@@ -455,13 +450,15 @@ function renderStatusChart(counts: Record<string, number>): void {
       type: "doughnut",
       data: {
         labels: segments.map((s) => s.status),
-        datasets: [{
-          data: segments.map((s) => s.count),
-          backgroundColor: colors,
-          borderWidth: 0,
-          spacing: 2,
-          total, // read back by centerTextPlugin
-        } as never],
+        datasets: [
+          {
+            data: segments.map((s) => s.count),
+            backgroundColor: colors,
+            borderWidth: 0,
+            spacing: 2,
+            total, // read back by centerTextPlugin
+          } as never,
+        ],
       },
       options: {
         responsive: false,
@@ -469,7 +466,7 @@ function renderStatusChart(counts: Record<string, number>): void {
         plugins: {
           tooltip: {
             callbacks: {
-              label: (item) => `${item.label}: ${item.parsed} (${(item.parsed / total * 100).toFixed(1)}%)`,
+              label: (item) => `${item.label}: ${item.parsed} (${((item.parsed / total) * 100).toFixed(1)}%)`,
             },
           },
         },
@@ -497,7 +494,8 @@ function buildNonEvaluatedCard(counts: Record<string, number>): HTMLDivElement {
   heading.textContent = "Non-evaluated mutations";
   const desc = document.createElement("p");
   desc.className = "desc";
-  desc.textContent = "Generated, but Infection never started a mutant process for these — " +
+  desc.textContent =
+    "Generated, but Infection never started a mutant process for these — " +
     "there's no detection outcome to review, just a reason none was attempted.";
   card.append(heading, desc);
 
@@ -595,7 +593,8 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   {
     label: "Evaluated",
     value: (m) => m.evaluated,
-    description: "Mutations Infection ran mutant evaluation for — excludes not covered, skipped, and ignored. " +
+    description:
+      "Mutations Infection ran mutant evaluation for — excludes not covered, skipped, and ignored. " +
       "Informational only: there's no target value, just the denominator behind the metrics below.",
     formula: "count(mutations with ≥1 evaluated observation)",
     formulaLegend: "Excludes not covered, skipped, and ignored — statuses with no mutant process at all.",
@@ -605,7 +604,8 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   {
     label: "Syntactic validity",
     value: (m) => pct(m.syntacticValidityRate),
-    description: "Share of evaluated mutations that parsed without a syntax error. " +
+    description:
+      "Share of evaluated mutations that parsed without a syntax error. " +
       "Target 100% — anything lower usually means a mutator defect.",
     formula: "(Evaluated − Invalid) ÷ Evaluated",
     formulaLegend: "Invalid = evaluated mutations with a syntax-error observation.",
@@ -617,7 +617,8 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
       format: pct,
       axis: "percent",
       better: "higher",
-      note: "The mutators that produced a syntax error in at least one evaluated mutation, by the share of their " +
+      note:
+        "The mutators that produced a syntax error in at least one evaluated mutation, by the share of their " +
         "mutations that still parsed. Every bar here is a suspected mutator defect, and a shorter one is a bigger one.",
       // Validity is 100% for nearly every mutator, so charting them all is one short bar buried in
       // a wall of full ones. The chart is the exception report; the count of the rest is stated.
@@ -627,7 +628,8 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   {
     label: "Test workload",
     value: (m) => m.workload,
-    description: "Total tests selected across evaluated mutations — the workload behind the runtime below. " +
+    description:
+      "Total tests selected across evaluated mutations — the workload behind the runtime below. " +
       "Informational only: no target value, just context for interpreting Recorded runtime.",
     formula: "Σ tests selected",
     formulaLegend: "Summed over every evaluated observation.",
@@ -636,14 +638,16 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
       value: (m) => m.meanTestsSelected,
       format: (v) => v.toFixed(1),
       axis: "linear",
-      note: "Mean tests per evaluated observation, not the total above — a total ranks mutators by how often " +
+      note:
+        "Mean tests per evaluated observation, not the total above — a total ranks mutators by how often " +
         "they fire, which is not a property of the mutator's behaviour.",
     },
   },
   {
     label: "Recorded runtime",
     value: (m) => m.runtime.toFixed(2) + "s",
-    description: "Total decisive-process wall time across evaluated mutations. " +
+    description:
+      "Total decisive-process wall time across evaluated mutations. " +
       "Informational only: no target value — expected runtime scales with Test workload above.",
     formula: "Σ decisive-process runtime (seconds)",
     formulaLegend: "Summed over every evaluated observation.",
@@ -652,17 +656,20 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
       value: (m) => m.meanRuntimeSeconds,
       format: (v) => v.toFixed(3) + "s",
       axis: "linear",
-      note: "Mean decisive-process runtime per timed observation, not the total above. Observations with no " +
+      note:
+        "Mean decisive-process runtime per timed observation, not the total above. Observations with no " +
         "recorded process are left out of the denominator rather than counted as instant.",
     },
   },
   {
     label: "Instability",
     value: (m) => pct(m.instabilityRate),
-    description: "Share of repeatedly-evaluated mutations whose status changed across runs — a reliability check " +
+    description:
+      "Share of repeatedly-evaluated mutations whose status changed across runs — a reliability check " +
       "on the run, not on the mutator. Target 0% — non-zero points to flaky tests or environment noise.",
     formula: "Unstable ÷ Repeated",
-    formulaLegend: "Repeated = mutations evaluated ≥2 times. Unstable = of those, ones whose status differed " +
+    formulaLegend:
+      "Repeated = mutations evaluated ≥2 times. Unstable = of those, ones whose status differed " +
       "across observations.",
     group: "report",
     compare: {
@@ -670,19 +677,21 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
       format: pct,
       axis: "percent",
       better: "lower",
-      note: "The mutators with at least one mutation whose status changed between runs, by the share of their " +
+      note:
+        "The mutators with at least one mutation whose status changed between runs, by the share of their " +
         "repeatedly-evaluated mutations that changed. Still a reliability check on the run, not on the mutator: a bar " +
         "points at a flaky test or environment noise, not at a defect in the mutator it names.",
       // The mirror of syntactic validity: a stable mutator is the expected case and every one of
       // them is a zero-length bar, so the chart is the exception report and the rest is a count.
       omit: { when: (value) => value === 0, omitted: "at 0%", remaining: "above 0%" },
     },
-    valueStatus: (m) => m.instabilityRate === null ? undefined : m.instabilityRate === 0 ? "good" : "critical",
+    valueStatus: (m) => (m.instabilityRate === null ? undefined : m.instabilityRate === 0 ? "good" : "critical"),
   },
   {
     label: "Actionability",
     value: (m) => pct(m.actionabilityRate),
-    description: "Of classified mutations, the share that identify a specific, justified test or subject " +
+    description:
+      "Of classified mutations, the share that identify a specific, justified test or subject " +
       "improvement. Higher is better, though there's no universal threshold — it's set per project.",
     formula: "Actionable ÷ (Actionable + Non-actionable)",
     formulaLegend: "Counted from your review classifications; “cannot determine” reviews are excluded from both terms.",
@@ -692,7 +701,8 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   {
     label: "Unresolved",
     value: (m) => pct(m.unresolvedProportion),
-    description: "Share of reviewed mutations marked “cannot determine”. " +
+    description:
+      "Share of reviewed mutations marked “cannot determine”. " +
       "Target as low as possible — high weakens confidence in the Actionability result above.",
     formula: "Cannot-determine ÷ (Actionable + Non-actionable + Cannot-determine)",
     formulaLegend: "Equivalent to cannot-determine ÷ all reviewed mutations.",
@@ -704,38 +714,40 @@ const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   // reports them alongside the actionability rate because each points somewhere different: too many
   // equivalent mutations question the mutator's guards, redundant ones its overlap with another
   // mutator, irrelevant or arid ones the transformation itself.
-  ...NON_ACTIONABLE_CLASSIFICATIONS.map((classification): MetricDefinition => ({
-    // "non-actionable — equivalent" → "Equivalent". The prefix is dropped because the card sits in
-    // the review group directly under Actionability, where repeating it on all three says nothing.
-    label: subcategoryLabel(classification.value),
-    value: (m) => pct(m.nonActionableRates[classification.value]),
-    description: `${classification.description} Reported as a share of classified mutations, on the same ` +
-      "denominator as Actionability above — so the three subcategories and Actionability sum to 100%, and " +
-      "the one to act on is whichever dominates rather than any single target value.",
-    formula: `${subcategoryLabel(classification.value)} ÷ (Actionable + Non-actionable)`,
-    formulaLegend: "Counted from your review classifications; “cannot determine” reviews are excluded from both " +
-      "terms, exactly as in Actionability.",
-    group: "review",
-    compare: {
-      value: (m) => m.nonActionableRates[classification.value],
-      format: pct,
-      axis: "percent",
-      // Same reasoning as Instability: a mutator with none of this subcategory is the expected
-      // case and charts as a zero-length bar, so the chart is the exception report.
-      omit: { when: (value) => value === 0, omitted: "at 0%", remaining: "above 0%" },
-    },
-  })),
+  ...NON_ACTIONABLE_CLASSIFICATIONS.map(
+    (classification): MetricDefinition => ({
+      // "non-actionable — equivalent" → "Equivalent". The prefix is dropped because the card sits in
+      // the review group directly under Actionability, where repeating it on all three says nothing.
+      label: subcategoryLabel(classification.value),
+      value: (m) => pct(m.nonActionableRates[classification.value]),
+      description:
+        `${classification.description} Reported as a share of classified mutations, on the same ` +
+        "denominator as Actionability above — so the three subcategories and Actionability sum to 100%, and " +
+        "the one to act on is whichever dominates rather than any single target value.",
+      formula: `${subcategoryLabel(classification.value)} ÷ (Actionable + Non-actionable)`,
+      formulaLegend:
+        "Counted from your review classifications; “cannot determine” reviews are excluded from both " +
+        "terms, exactly as in Actionability.",
+      group: "review",
+      compare: {
+        value: (m) => m.nonActionableRates[classification.value],
+        format: pct,
+        axis: "percent",
+        // Same reasoning as Instability: a mutator with none of this subcategory is the expected
+        // case and charts as a zero-length bar, so the chart is the exception report.
+        omit: { when: (value) => value === 0, omitted: "at 0%", remaining: "above 0%" },
+      },
+    }),
+  ),
 ];
 
 function renderMetricsGrid(gridId: string, group: "report" | "review", metrics: Metrics): void {
   const grid = el(gridId);
   grid.innerHTML = "";
 
-  for (
-    const { label, value, description, formula, formulaLegend, valueStatus } of METRIC_DEFINITIONS.filter((d) =>
-      d.group === group
-    )
-  ) {
+  for (const { label, value, description, formula, formulaLegend, valueStatus } of METRIC_DEFINITIONS.filter(
+    (d) => d.group === group,
+  )) {
     const card = document.createElement("div");
     card.className = "metric-card";
     const labelEl = document.createElement("div");
@@ -821,15 +833,19 @@ function renderMetrics(): void {
   // Lives in the Overview section's markup (above the donut), not the grid below — rendered from
   // here, like everything else on this tab, so it stays live after every review save and follows
   // the scope rather than always reporting the whole report.
-  renderReviewProgress({
-    label: "metrics-review-progress-label",
-    bar: "metrics-review-progress-bar",
-    fill: "metrics-review-progress-fill",
-  }, mutations);
+  renderReviewProgress(
+    {
+      label: "metrics-review-progress-label",
+      bar: "metrics-review-progress-bar",
+      fill: "metrics-review-progress-fill",
+    },
+    mutations,
+  );
 
-  el("metrics-scope-hint").textContent = state.mutatorScope === ""
-    ? "Every mutation in the report."
-    : `${mutations.size} mutation${mutations.size === 1 ? "" : "s"} generated by ${state.mutatorScope}.`;
+  el("metrics-scope-hint").textContent =
+    state.mutatorScope === ""
+      ? "Every mutation in the report."
+      : `${mutations.size} mutation${mutations.size === 1 ? "" : "s"} generated by ${state.mutatorScope}.`;
 
   renderMetricsGrid("metrics-grid-report", "report", metrics);
   renderMetricsGrid("metrics-grid-review", "review", metrics);
@@ -878,7 +894,10 @@ const referencePlugin = {
     const spread = dataset.spread;
     if (spread === undefined) return;
 
-    const { ctx, chartArea: { top, bottom } } = chart;
+    const {
+      ctx,
+      chartArea: { top, bottom },
+    } = chart;
     const x = chart.scales.x;
     const left = x.getPixelForValue(spread.p25);
     const right = x.getPixelForValue(spread.p75);
@@ -936,16 +955,18 @@ function buildCompareChart(
       type: "bar",
       data: {
         labels: rows.map((r) => r.label),
-        datasets: [{
-          data: rows.map((r) => r.value),
-          backgroundColor: token("--accent"),
-          borderRadius: 4,
-          borderSkipped: "start",
-          maxBarThickness: 18,
-          valueLabels: rows.map((r) => format(r.value)),
-          spread: spread ?? undefined,
-          spreadLabel: spread === null ? undefined : `median ${format(spread.median)}`,
-        } as never],
+        datasets: [
+          {
+            data: rows.map((r) => r.value),
+            backgroundColor: token("--accent"),
+            borderRadius: 4,
+            borderSkipped: "start",
+            maxBarThickness: 18,
+            valueLabels: rows.map((r) => format(r.value)),
+            spread: spread ?? undefined,
+            spreadLabel: spread === null ? undefined : `median ${format(spread.median)}`,
+          } as never,
+        ],
       },
       options: {
         indexAxis: "y",
@@ -965,7 +986,7 @@ function buildCompareChart(
             ticks: {
               color: token("--text-muted"),
               font: { size: 11 },
-              callback: (value) => percent ? `${Number(value) * 100}%` : String(value),
+              callback: (value) => (percent ? `${Number(value) * 100}%` : String(value)),
             },
           },
           y: {
@@ -996,9 +1017,10 @@ function buildCompareCard(definition: CompareDefinition, perMutator: readonly Mu
   const heading = document.createElement("h3");
   // The heading carries the filter, not just the note under the chart: a reader who scrolls past a
   // half-empty "Syntactic validity" chart must not read it as the whole population.
-  heading.textContent = definition.compare.omit === undefined
-    ? definition.label
-    : `${definition.label} ${definition.compare.omit.remaining}`;
+  heading.textContent =
+    definition.compare.omit === undefined
+      ? definition.label
+      : `${definition.label} ${definition.compare.omit.remaining}`;
   if (definition.compare.better !== undefined) {
     const hint = document.createElement("span");
     hint.className = "compare-better";
@@ -1022,7 +1044,7 @@ function buildCompareCard(definition: CompareDefinition, perMutator: readonly Mu
   // chart where every mutator scores the same (all-100% validity, all-0% instability is common)
   // would otherwise shuffle its rows on every re-render.
   const measured = rows
-    .filter((row): row is typeof rows[number] & { value: number } => row.value !== null)
+    .filter((row): row is (typeof rows)[number] & { value: number } => row.value !== null)
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
 
   const { omit } = definition.compare;
@@ -1033,9 +1055,10 @@ function buildCompareCard(definition: CompareDefinition, perMutator: readonly Mu
     const none = document.createElement("p");
     none.className = "compare-missing";
     // Two different nothings: every mutator is at target, or none has been measured at all.
-    none.textContent = omitted.length > 0
-      ? `Every measured mutator is ${omit?.omitted} — nothing to compare.`
-      : "No mutator has a value for this metric yet.";
+    none.textContent =
+      omitted.length > 0
+        ? `Every measured mutator is ${omit?.omitted} — nothing to compare.`
+        : "No mutator has a value for this metric yet.";
     card.appendChild(none);
 
     return card;
@@ -1051,7 +1074,8 @@ function buildCompareCard(definition: CompareDefinition, perMutator: readonly Mu
     const legend = document.createElement("p");
     legend.className = "compare-legend";
     const { format } = definition.compare;
-    legend.textContent = `Band: the middle half of these mutators, ${format(spread.p25)} to ${format(spread.p75)}. ` +
+    legend.textContent =
+      `Band: the middle half of these mutators, ${format(spread.p25)} to ${format(spread.p75)}. ` +
       `Line: the median, ${format(spread.median)}.`;
     card.appendChild(legend);
   }
@@ -1106,9 +1130,10 @@ function renderCompare(): void {
   const all = computeMutatorMetrics(state.mutations, state.reviews);
   const perMutator = all.filter((m) => m.mutationCount >= state.compareMinMutations);
 
-  const shown = perMutator.length === all.length
-    ? `${all.length} mutator${all.length === 1 ? "" : "s"} in the report`
-    : `Showing ${perMutator.length} of ${all.length} mutators`;
+  const shown =
+    perMutator.length === all.length
+      ? `${all.length} mutator${all.length === 1 ? "" : "s"} in the report`
+      : `Showing ${perMutator.length} of ${all.length} mutators`;
   el("compare-scope-hint").textContent = `${shown}. Each chart is sorted by its own value, ties by mutator name.`;
 
   for (const chart of compareCharts) chart.destroy();
@@ -1279,19 +1304,19 @@ function renderReviewForm(mutationId: string): HTMLDivElement {
   const existing = state.reviews.get(mutationId);
   const draft: ReviewDraft = existing
     ? {
-      reviewer: existing.reviewer ?? "",
-      classification: existing.classification,
-      rationale: existing.rationale ?? "",
-      proposedImprovement: existing.proposedImprovement ?? "",
-      uncertainty: existing.uncertainty ?? "",
-    }
+        reviewer: existing.reviewer ?? "",
+        classification: existing.classification,
+        rationale: existing.rationale ?? "",
+        proposedImprovement: existing.proposedImprovement ?? "",
+        uncertainty: existing.uncertainty ?? "",
+      }
     : {
-      reviewer: "",
-      classification: "",
-      rationale: "",
-      proposedImprovement: "",
-      uncertainty: "",
-    };
+        reviewer: "",
+        classification: "",
+        rationale: "",
+        proposedImprovement: "",
+        uncertainty: "",
+      };
 
   const classificationLabel = document.createElement("div");
   classificationLabel.className = "field-label";
@@ -1387,9 +1412,9 @@ function renderDetail(mutationId: string | null): void {
     mutation.meta.source?.endLine ?? "?"
   }`;
   if (mutation.meta.source) {
-    loc.href = `phpstorm://open?file=${
-      encodeURIComponent(mutation.meta.source.file)
-    }&line=${mutation.meta.source.startLine}`;
+    loc.href = `phpstorm://open?file=${encodeURIComponent(
+      mutation.meta.source.file,
+    )}&line=${mutation.meta.source.startLine}`;
     loc.title = "Open in PhpStorm";
   }
   const id = document.createElement("div");
@@ -1458,34 +1483,6 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>(".tab-btn")) {
   btn.addEventListener("click", () => switchTab(TABS.find((name) => name === btn.dataset.tab) ?? "review"));
 }
 
-/**
- * Subscribes to the server's /api/reload-events SSE stream (see server.ts) and reloads the page
- * on either message: an explicit "reload" event (the client bundle or public/*.html/css changed),
- * or the connection re-establishing after having been open before (the server process itself
- * restarted — e.g. a Docker rebuild — which the client bundle rebuild alone wouldn't catch).
- */
-function connectHotReload(): void {
-  let everConnected = false;
-
-  const connect = () => {
-    const source = new EventSource("/api/reload-events");
-
-    source.onopen = () => {
-      if (everConnected) globalThis.location.reload();
-      everConnected = true;
-    };
-
-    source.onmessage = () => globalThis.location.reload();
-
-    source.onerror = () => {
-      source.close();
-      setTimeout(connect, 1000);
-    };
-  };
-
-  connect();
-}
-
 async function init(): Promise<void> {
   await loadReviews();
   await loadReport();
@@ -1493,4 +1490,3 @@ async function init(): Promise<void> {
 
 restoreFromUrl();
 void init();
-connectHotReload();

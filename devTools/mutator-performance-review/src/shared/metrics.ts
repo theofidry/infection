@@ -107,9 +107,10 @@ export function computeMetrics(
     syntacticValidityRate: evaluated > 0 ? (evaluated - invalid) / evaluated : null,
     actionabilityRate: classified > 0 ? actionable / classified : null,
     nonActionableRates: Object.fromEntries(
-      NON_ACTIONABLE_CLASSIFICATIONS.map((
-        { value },
-      ) => [value, classified > 0 ? (nonActionableCounts.get(value) ?? 0) / classified : null]),
+      NON_ACTIONABLE_CLASSIFICATIONS.map(({ value }) => [
+        value,
+        classified > 0 ? (nonActionableCounts.get(value) ?? 0) / classified : null,
+      ]),
     ),
     unresolvedProportion: classified + unresolved > 0 ? unresolved / (classified + unresolved) : null,
     instabilityRate: repeated > 0 ? unstable / repeated : null,
