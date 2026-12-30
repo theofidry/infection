@@ -1,0 +1,6 @@
+interface:
+  display_name: "Review Mutator Report"
+  short_description: "Assess mutation actionability across pilot runs"
+  default_prompt: "Use $review-mutator-report to review a mutator evaluation report, verify proposed improvements and summarise the evidence by test framework."
+policy:
+  allow_implicit_invocation: true
