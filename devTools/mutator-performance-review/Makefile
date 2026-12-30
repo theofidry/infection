@@ -2,6 +2,7 @@
 MAKEFLAGS += --warn-undefined-variables --no-builtin-rules
 
 HOST ?= localhost
+FORMAT_FILES := src vite.config.ts biome.json package.json tsconfig.json
 
 .PHONY: help
 help:
@@ -26,11 +27,11 @@ serve: install ## Start the review app on port 8000
 
 .PHONY: cs
 cs: install ## Format the source with Biome
-	./node_modules/.bin/biome format --write src vite.config.ts
+	./node_modules/.bin/biome format --write $(FORMAT_FILES)
 
 .PHONY: cs-check
 cs-check: install ## Check formatting without modifying files
-	./node_modules/.bin/biome format src vite.config.ts
+	./node_modules/.bin/biome format $(FORMAT_FILES)
 
 .PHONY: tsc
 tsc: install

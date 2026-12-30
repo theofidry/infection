@@ -1,6 +1,15 @@
 {
     "formatter": {
         "indentStyle": "space",
+        "indentWidth": 4,
         "lineWidth": 120
+    },
+    "css": {
+        "formatter": {
+            "indentWidth": 2
+        }
+    },
+    "files": {
+        "includes": ["**", "!**/package-lock.json"]
     }
 }

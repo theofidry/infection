@@ -5,33 +5,33 @@ import type { IndexedMutation, ObservationRecord, ParseResult, ReviewRecord } fr
  * throwing, so one malformed line in a large report doesn't block reviewing the rest of it.
  */
 export function parseJsonl<T = unknown>(text: string): ParseResult<T> {
-  const records: T[] = [];
-  const errors: string[] = [];
-  const lines = text.split("\n");
+    const records: T[] = [];
+    const errors: string[] = [];
+    const lines = text.split("\n");
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line === "") continue;
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (line === "") continue;
 
-    try {
-      const record: unknown = JSON.parse(line);
-      if (typeof record !== "object" || record === null || Array.isArray(record)) {
-        throw new Error("expected a JSON object");
-      }
-      records.push(record as T);
-    } catch (error) {
-      errors.push(`Line ${i + 1}: ${(error as Error).message}`);
+        try {
+            const record: unknown = JSON.parse(line);
+            if (typeof record !== "object" || record === null || Array.isArray(record)) {
+                throw new Error("expected a JSON object");
+            }
+            records.push(record as T);
+        } catch (error) {
+            errors.push(`Line ${i + 1}: ${(error as Error).message}`);
+        }
     }
-  }
 
-  return { records, errors };
+    return { records, errors };
 }
 
 export interface MutationIndex {
-  mutations: Map<string, IndexedMutation>;
-  order: string[];
-  runIds: Set<string>;
-  warnings: string[];
+    mutations: Map<string, IndexedMutation>;
+    order: string[];
+    runIds: Set<string>;
+    warnings: string[];
 }
 
 /**
@@ -39,53 +39,53 @@ export interface MutationIndex {
  * metadata seen so the reviewer can still inspect all observations.
  */
 export function indexMutations(records: readonly ObservationRecord[]): MutationIndex {
-  const mutations = new Map<string, IndexedMutation>();
-  const order: string[] = [];
-  const runIds = new Set<string>();
-  const warnings: string[] = [];
+    const mutations = new Map<string, IndexedMutation>();
+    const order: string[] = [];
+    const runIds = new Set<string>();
+    const warnings: string[] = [];
 
-  for (const record of records) {
-    const runId = record?.runId;
-    const mutation = record?.mutation;
+    for (const record of records) {
+        const runId = record?.runId;
+        const mutation = record?.mutation;
 
-    if (typeof runId !== "string" || runId === "" || typeof mutation !== "object" || mutation === null) {
-      warnings.push("Skipped a record missing runId or mutation.");
-      continue;
+        if (typeof runId !== "string" || runId === "" || typeof mutation !== "object" || mutation === null) {
+            warnings.push("Skipped a record missing runId or mutation.");
+            continue;
+        }
+
+        const mutationId = mutation.id;
+        if (typeof mutationId !== "string" || mutationId === "") {
+            warnings.push("Skipped a record with no mutation id.");
+            continue;
+        }
+
+        runIds.add(runId);
+
+        let indexed = mutations.get(mutationId);
+        if (indexed === undefined) {
+            indexed = { meta: mutation, observations: [] };
+            mutations.set(mutationId, indexed);
+            order.push(mutationId);
+        } else if (indexed.meta.mutatorName !== mutation.mutatorName || indexed.meta.diff !== mutation.diff) {
+            warnings.push(
+                `Mutation ${mutationId} has inconsistent metadata between observations; keeping the first one seen.`,
+            );
+        }
+
+        indexed.observations.push({
+            runId,
+            detectionStatus: record.detectionStatus,
+            tests: Array.isArray(record.tests) ? record.tests : [],
+            decisiveProcess: record.decisiveProcess ?? null,
+        });
     }
 
-    const mutationId = mutation.id;
-    if (typeof mutationId !== "string" || mutationId === "") {
-      warnings.push("Skipped a record with no mutation id.");
-      continue;
-    }
-
-    runIds.add(runId);
-
-    let indexed = mutations.get(mutationId);
-    if (indexed === undefined) {
-      indexed = { meta: mutation, observations: [] };
-      mutations.set(mutationId, indexed);
-      order.push(mutationId);
-    } else if (indexed.meta.mutatorName !== mutation.mutatorName || indexed.meta.diff !== mutation.diff) {
-      warnings.push(
-        `Mutation ${mutationId} has inconsistent metadata between observations; keeping the first one seen.`,
-      );
-    }
-
-    indexed.observations.push({
-      runId,
-      detectionStatus: record.detectionStatus,
-      tests: Array.isArray(record.tests) ? record.tests : [],
-      decisiveProcess: record.decisiveProcess ?? null,
-    });
-  }
-
-  return { mutations, order, runIds, warnings };
+    return { mutations, order, runIds, warnings };
 }
 
 export interface ReviewsParseResult {
-  reviews: Map<string, ReviewRecord>;
-  error: string | null;
+    reviews: Map<string, ReviewRecord>;
+    error: string | null;
 }
 
 /**
@@ -94,32 +94,32 @@ export interface ReviewsParseResult {
  * a per-line concern, since there is exactly one JSON document to parse.
  */
 export function parseReviewsJson(text: string): ReviewsParseResult {
-  if (text.trim() === "") return { reviews: new Map(), error: null };
+    if (text.trim() === "") return { reviews: new Map(), error: null };
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    return { reviews: new Map(), error: `Reviews file is not valid JSON: ${(error as Error).message}` };
-  }
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(text);
+    } catch (error) {
+        return { reviews: new Map(), error: `Reviews file is not valid JSON: ${(error as Error).message}` };
+    }
 
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { reviews: new Map(), error: "Expected the reviews file to contain a JSON object" };
-  }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        return { reviews: new Map(), error: "Expected the reviews file to contain a JSON object" };
+    }
 
-  const reviews = new Map<string, ReviewRecord>();
-  for (const [mutationId, record] of Object.entries(parsed as Record<string, unknown>)) {
-    if (typeof record !== "object" || record === null) continue;
-    reviews.set(mutationId, record as ReviewRecord);
-  }
+    const reviews = new Map<string, ReviewRecord>();
+    for (const [mutationId, record] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof record !== "object" || record === null) continue;
+        reviews.set(mutationId, record as ReviewRecord);
+    }
 
-  return { reviews, error: null };
+    return { reviews, error: null };
 }
 
 export interface MutatorSummary {
-  /** The mutator's short name, or "" when the report didn't record one. */
-  name: string;
-  mutationCount: number;
+    /** The mutator's short name, or "" when the report didn't record one. */
+    name: string;
+    mutationCount: number;
 }
 
 /**
@@ -130,16 +130,16 @@ export interface MutatorSummary {
  * three hundred.
  */
 export function summariseMutators(mutations: ReadonlyMap<string, IndexedMutation>): MutatorSummary[] {
-  const counts = new Map<string, number>();
+    const counts = new Map<string, number>();
 
-  for (const { meta } of mutations.values()) {
-    const name = typeof meta.mutatorName === "string" ? meta.mutatorName : "";
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
+    for (const { meta } of mutations.values()) {
+        const name = typeof meta.mutatorName === "string" ? meta.mutatorName : "";
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
 
-  return [...counts]
-    .map(([name, mutationCount]) => ({ name, mutationCount }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    return [...counts]
+        .map(([name, mutationCount]) => ({ name, mutationCount }))
+        .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -148,14 +148,14 @@ export function summariseMutators(mutations: ReadonlyMap<string, IndexedMutation
  * set of tests, and a scoped figure is by construction the same formula over a smaller population.
  */
 export function filterByMutator(
-  mutations: ReadonlyMap<string, IndexedMutation>,
-  mutatorName: string,
+    mutations: ReadonlyMap<string, IndexedMutation>,
+    mutatorName: string,
 ): Map<string, IndexedMutation> {
-  const filtered = new Map<string, IndexedMutation>();
+    const filtered = new Map<string, IndexedMutation>();
 
-  for (const [mutationId, mutation] of mutations) {
-    if ((mutation.meta.mutatorName ?? "") === mutatorName) filtered.set(mutationId, mutation);
-  }
+    for (const [mutationId, mutation] of mutations) {
+        if ((mutation.meta.mutatorName ?? "") === mutatorName) filtered.set(mutationId, mutation);
+    }
 
-  return filtered;
+    return filtered;
 }
