@@ -425,7 +425,7 @@ testing information [\[4\]](#ref-4), [\[8\]](#ref-8).
 ## Experimental Design
 
 The study design determines which observations we can compare. We select projects and test frameworks,
-fix the conditions for each series and repeat runs to measure variation in outcomes and costs.
+fix the conditions for each [series](#runs-and-observations) and repeat runs to measure variation in outcomes and costs.
 
 ### One Mutator and One Test Framework per Run
 
@@ -712,6 +712,11 @@ itself is the unit of observation.
 ### Runs and Observations
 
 - A **run** is one invocation of Infection on a subject with the selected mutator and test framework.
+- A **series** groups all runs on one subject with the same mutator implementation and test framework
+  under the same study conditions. Running `MatchArmRemoval` on Infection with PHPUnit three times
+  gives three runs in one series. Running it with PHPStan starts a second series.
+- A **round** includes one run from each selected series. With two subjects, two mutators and two
+  test frameworks, three complete rounds produce 24 runs across eight series.
 - An **observation** is a recorded result, such as a mutation's detection status in one run.
 - A **distinct mutation** is a particular change made by a mutator at a source location in a subject.
   Seeing the same change there in five runs gives five observations of one mutation.
