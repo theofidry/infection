@@ -1,7 +1,7 @@
 # Mutator evaluation
 
 The [evaluation methodology](../../doc/mutator-evaluation-methodology.md) calls for separate runs
-for each mutator and evaluator. Start with `UnwrapArrayValues` and `MatchArmRemoval` on these two subjects.
+for each mutator and test framework. Start with `UnwrapArrayValues` and `MatchArmRemoval` on these two subjects.
 
 | Subject | Source and tests | Revision |
 | --- | --- | --- |
@@ -59,18 +59,18 @@ composer install --working-dir="$money/project"
 ```
 
 Brick Money ignores its lock file. We keep a copy next to the submodule so subsequent installations
-resolve to the same versions. Its source, tests and evaluator configurations need no patches.
+resolve to the same versions. Its source, tests and test framework configurations need no patches.
 
 ## Run the pilot
 
 After preparing both projects, run one round from the repository root with Bash, Git, PHP and `jq`
-available. By default, one round runs all eight combinations of project, evaluator and mutator.
+available. By default, one round runs all eight combinations of project, test framework and mutator.
 
 ```sh
-tests/mutator-evaluation/run-pilot
+tests/mutator-evaluation/run-pilot 1
 ```
 
-Use `--help` to see the options. To run just one mutator on both projects with both evaluators,
+Run without arguments or with `--help` to see the options. To run one mutator on both projects with both test frameworks,
 pass `--mutator UnwrapArrayValues` or `--mutator MatchArmRemoval`.
 
 Use `--report-dir` to name the pilot directory. The path can be absolute or relative to
@@ -96,7 +96,7 @@ tests/mutator-evaluation/run-pilot 3
 ```
 
 The runner uses one worker and reuses the project caches. Even rounds run in reverse order.
-Each invocation of Infection checks the original project with the selected evaluator before
+Each invocation of Infection checks the original project with the selected test framework before
 evaluating mutants. PHPUnit includes uncovered code. PHPStan runs with `--static-analysis-only`.
 Both include ignored mutations. A failed command stops the pilot and leaves the logs for diagnosis.
 
@@ -110,12 +110,14 @@ The following files describe the pilot and its results.
 | File | Contents |
 | --- | --- |
 | `settings.json` | PHP and Infection versions, PHP extensions, number of rounds, run order and cache policy |
-| `brick-money.json`, `infection.json` | Git revision, working tree changes, Composer lock file hash and evaluator versions |
+| `brick-money.json`, `infection.json` | Git revision, working tree changes, Composer lock file hash and test framework versions |
 | `runs.jsonl` | One entry per completed run with its series, round, run ID, command, population size and status counts |
 
 The runner sets `logs.mutatorPerformance` in the generated configuration for each series.
-Each series has its own directory, for example `brick-money/phpstan/UnwrapArrayValues/`.
-It contains the resolved `infection.json`, a console log and a summary for each round
+The `series` field in `runs.jsonl` gives the directory as `project/testFramework/mutator`.
+For example, `brick-money/phpstan/UnwrapArrayValues` contains the results for PHPStan
+evaluating `UnwrapArrayValues` on Brick Money.
+Each series directory contains the resolved `infection.json`, a console log and a summary for each round
 (`1.log`, `1.json`, and so on), and the append-only `observations.jsonl` for the
 [review tool](../../devTools/mutator-performance-review/README.md). The runner checks the new
 observations against Infection's total and rejects duplicate mutation IDs within a run.

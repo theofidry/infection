@@ -35,6 +35,7 @@
         - [Source Collection][source-collection]
         - [Subject][subject]
     - [T](#t)
+        - [Test Framework][test-framework]
         - [Tracer][tracer]
         - [Trace][trace]
 - [References](#references)
@@ -284,6 +285,13 @@ An addressable piece of code to be targeted for mutation testing.
 
 ## T
 
+### Test Framework
+
+In Infection, a test framework is any tool used to determine whether a mutant is detected.
+A test runner such as PHPUnit executes tests. A static analyser such as PHPStan or Mago
+checks the code without running tests. Both are test frameworks in Infection.
+
+
 ### Tracer
 
 A tool responsible for establishing a binding, a [_trace_][trace], between a piece of source code and the
@@ -335,5 +343,6 @@ _Note: These references indicate where a term is used or defined, not necessaril
 [reporting]: #reporting
 [source-collection]: #source-collection
 [subject]: #subject
+[test-framework]: #test-framework
 [tracer]: #tracer
 [trace]: #trace

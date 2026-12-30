@@ -186,7 +186,7 @@ test("single-report mode does not accept a pilot series", async () => {
     assert.equal((await app.request("/api/report?series=a/b/c")).status, 400);
 });
 
-test("pilot lists series once and isolates reports and reviews across evaluators", async () => {
+test("pilot lists series once and isolates reports and reviews across test frameworks", async () => {
     const unit = "brick-money/phpunit/Plus";
     const stan = "brick-money/phpstan/Plus";
     app = createApp({ pilotPath: dir });

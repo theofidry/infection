@@ -1,5 +1,6 @@
 import type { ReportEntry, ReviewRecord } from "../shared/types.ts";
 import { el } from "./dom.ts";
+import { testFrameworkName } from "./pilot.ts";
 
 export const reportName = new URL(location.href).searchParams.get("report");
 
@@ -23,7 +24,10 @@ export async function persistReview(record: ReviewRecord, series?: string): Prom
 function describeReport(entry: ReportEntry): string {
     if (entry.error) return entry.error;
     if (!entry.series) return "Standalone report";
-    const parts = entry.series.map((key) => key.split("/"));
+    const parts = entry.series.map((key) => {
+        const [project, testFramework, mutator] = key.split("/");
+        return [project, testFrameworkName(testFramework), mutator];
+    });
     const dimensions = [0, 1, 2].map((index) => [...new Set(parts.map((values) => values[index]))].join(", "));
     return ["Pilot", ...dimensions, `${entry.rounds} round${entry.rounds === 1 ? "" : "s"}`, `${parts.length} series`]
         .filter(Boolean)

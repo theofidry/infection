@@ -27,9 +27,11 @@ limitations on what we can observe and the conclusions we can draw.
 We evaluate how a mutator performs in Infection on a fixed set of PHP projects. Infection's eligibility rules
 determine where the mutator can apply, and its suppression rules affect which mutants reach evaluation.
 
-Each study run uses **one mutator and one evaluator**. An evaluator is either a test framework such as PHPUnit
-or a static analyser such as PHPStan or Mago. We study additional mutators or evaluators in
-[separate runs](#one-mutator-and-one-evaluator-per-run).
+Each study run uses **one mutator and one test framework**. In Infection, a
+[test framework](nomenclature.md#test-framework) is any tool that evaluates mutants.
+The study covers test runners such as PHPUnit and static analysers such as PHPStan and Mago.
+We study additional mutators or test frameworks in
+[separate runs](#one-mutator-and-one-test-framework-per-run).
 
 Each project at a fixed revision is a [subject](nomenclature.md#subject) of the study. We run Infection several
 times on each subject to see how much outcomes and timings vary under the same conditions. Using one version
@@ -58,7 +60,7 @@ and observations used to calculate it.
 ### Study Populations
 
 Standard runs use `--with-uncovered` and [`--with-ignored`](mutator-performance-tooling.md#reporting-ignored-mutations)
-to show where the mutator applies, including cases that never reach the evaluator.
+to show where the mutator applies, including cases that never reach the test framework.
 
 - **Generated mutation**: a mutation that Infection generates with the candidate mutator under the study configuration.
 - **Ignored mutation**: a generated mutation that an annotation or source-code ignore pattern excludes from evaluation.
@@ -85,7 +87,7 @@ Suppose Infection generates and evaluates the same 100 mutations in each of five
 We have 500 mutant evaluations to compare for timing and outcome stability, but only 100 distinct mutations
 for the syntactic validity rate and the actionability review.
 
-Within each combination of mutator implementation and evaluator, a [distinct mutation](#runs-and-observations)
+Within each combination of mutator implementation and test framework, a [distinct mutation](#runs-and-observations)
 contributes at most once to each of the validity and actionability rates. We record detection status and
 computational cost separately for each run so we can compare observations of the same mutation.
 
@@ -97,7 +99,7 @@ only four of the five runs, it has no evaluation outcome in the remaining run.
 Contributors must be able to reproduce the experimental conditions and verify the results from the study
 records. They use these records to perform the following checks.
 
-- Identify the subject, mutator, evaluator and configuration used for each run.
+- Identify the subject, mutator, test framework and configuration used for each run.
 - Inspect each distinct mutation and its source context.
 - Trace an ignored mutation to the exclusion and compare the developer's reason with the reviewer's judgement.
 - Associate repeated observations with the same mutation.
@@ -134,8 +136,8 @@ call on `null`. If Infection reports `error`, the mutation still counts as synta
 The same applies to `timed out`. We retain both statuses and assess the mutation's actionability and cost
 separately.
 
-The rate depends on the evaluator's ability to [report syntax errors](mutator-performance-tooling.md#missing-observations).
-If the evaluator cannot distinguish syntax errors from other outcomes, the rate is unavailable.
+The rate depends on the test framework's ability to [report syntax errors](mutator-performance-tooling.md#missing-observations).
+If the test framework cannot distinguish syntax errors from other outcomes, the rate is unavailable.
 
 <details>
 <summary>Research basis and terminology</summary>
@@ -150,9 +152,9 @@ not an established term in the literature.
 
 ### Actionability
 
-After aggregating repeated observations, we run an automated review for each project and evaluator.
+After aggregating repeated observations, we run an automated review for each project and test framework.
 A human can inspect and override any judgement. A missing PHPUnit assertion may justify a test improvement
-even when PHPStan already detects the change. We assess each evaluator separately. The time it takes to
+even when PHPStan already detects the change. We assess each test framework separately. The time it takes to
 evaluate the mutant has no bearing on whether the improvement is justified.
 
 The review must identify a specific gap before recommending a new assertion. Suppose a mutation changes
@@ -251,12 +253,12 @@ Mutation generation is measured separately from mutant evaluation. Generating fe
 mutation faster are different improvements and can have different effects on actionability.
 
 We record the total cost of evaluating each mutant and the cost and outcome of each attempt by the selected
-evaluator. An attempt that ends in an error or timeout still consumes resources. We retain its cost and status
+test framework. An attempt that ends in an error or timeout still consumes resources. We retain its cost and status
 even when it yields no conclusive result.
 
-For a test framework, the matched baseline runs the same selected tests on the original code. For a static
+For a test runner, the matched baseline runs the same selected tests on the original code. For a static
 analyser, it analyses the original code with the same files, rules and process settings. The selected-test
-workload applies only to test frameworks.
+workload applies only to test runners.
 
 <details>
 <summary>Research basis and terminology</summary>
@@ -286,7 +288,7 @@ baseline principle, although the memory measurements below remain specific to th
 <details>
 <summary>Why the baseline and aggregation matter</summary>
 
-With a test framework, the duration depends on the selected tests. A mutation that takes ten seconds when its tests
+With a test runner, the duration depends on the selected tests. A mutation that takes ten seconds when its tests
 normally take nine seconds has a different cost profile from one that takes five seconds when its tests normally take
 one second. The matched baseline reveals this difference.
 
@@ -422,23 +424,23 @@ testing information [\[4\]](#ref-4), [\[8\]](#ref-8).
 
 ## Experimental Design
 
-The study design determines which observations we can compare. We select projects and evaluators,
+The study design determines which observations we can compare. We select projects and test frameworks,
 fix the conditions for each series and repeat runs to measure variation in outcomes and costs.
 
-### One Mutator and One Evaluator per Run
+### One Mutator and One Test Framework per Run
 
 Enabling another mutator can change which mutations Infection generates. For example, a mutator may skip a
 transformation when another enabled mutator covers the same case. Filtering the results by mutator afterwards
 cannot recover the suppressed mutations.
 
-Combining evaluators also changes what we observe. Suppose PHPUnit runs first and kills 80 of 100 mutants.
+Combining test frameworks also changes what we observe. Suppose PHPUnit runs first and kills 80 of 100 mutants.
 If the other 20 escape, only those 20 reach PHPStan. Their results tell us how PHPStan performs on mutants
 that escaped PHPUnit. They tell us nothing about the time PHPStan would take or which mutants it would detect
 among the other 80.
 
 To study the same mutator with PHPUnit, PHPStan and Mago, we run three separate series and report each
 independently. Each series has its own [control project](#preparing-the-control-project).
-The [tooling guide](mutator-performance-tooling.md#isolating-mutators-and-evaluators)
+The [tooling guide](mutator-performance-tooling.md#isolating-mutators-and-test-frameworks)
 describes current support for evaluating mutants with a static analyser alone.
 
 ### Project Selection and Study Conditions
@@ -450,7 +452,7 @@ with different mixes of unit and integration tests can also help reveal differen
 Before the main study, we record the experimental conditions and sampling decisions.
 
 - One revision of each project, including its tests, with fixed dependencies and extensions.
-- The PHP and Infection versions used throughout the study and the evaluator and its version for each series.
+- The PHP and Infection versions used throughout the study and the test framework and its version for each series.
 - Fixed CPU allocation, worker count, timeout policy, and Infection configuration.
 - The [sampling frame](#populations-and-samples), randomisation procedure, classifications, rerun count, and exclusions.
 - The actionability sample size required to achieve the desired precision.
@@ -466,10 +468,10 @@ report absolute and relative effect sizes. Statistical significance alone does n
 
 ### Preparing the Control Project
 
-The control demonstrates how the selected evaluator can detect the changes the mutator makes. During
+The control demonstrates how the selected test framework can detect the changes the mutator makes. During
 preparation, the developer checks that each change has a realistic remedy and adjusts the tests or
-analysis rules. A project can serve several evaluators at the same revision if it meets the requirements
-for each. Otherwise, prepare a separate control for each evaluator.
+analysis rules. A project can serve several test frameworks at the same revision if it meets the requirements
+for each. Otherwise, prepare a separate control for each test framework.
 
 The control must have no uncovered or escaped mutants. Adjust the timeout during preparation to avoid
 skipped mutants. Investigate timeouts and errors. If one is unavoidable, use `@infection-ignore` with
@@ -495,7 +497,7 @@ Outcome instability is a validity check on the experiment, not a quality metric 
      {\text{mutations evaluated repeatedly}}
 ```
 
-The rerun schedule is fixed before the first result is observed. The same evaluator also runs repeatedly on the
+The rerun schedule is fixed before the first result is observed. The same test framework also runs repeatedly on the
 original code under the same conditions. The record includes status transitions, failing tests or diagnostics,
 failure signatures and runtime dispersion. Instability associated with baseline failures is reported separately
 from instability observed only under mutation.
@@ -549,12 +551,12 @@ actionability and cost.
 The canonical mutator test covers the accepted, rejected, and boundary examples. Passing it shows that the
 implementation matches the declared transformation; it does not establish actionability on real projects.
 
-Before the pilot, [prepare the control](#preparing-the-control-project) for each evaluator. If this
+Before the pilot, [prepare the control](#preparing-the-control-project) for each test framework. If this
 work reveals no practical use for the transformation, the developer can stop here.
 
 ### 3. Pilot
 
-A pilot runs the candidate mutator with one evaluator on a few different subjects. When the pilot is small, every
+A pilot runs the candidate mutator with one test framework on a few different subjects. When the pilot is small, every
 mutation is inspected. The pilot identifies implementation faults, refines the classification rules, estimates the
 runtime, and informs the sample size for the main study.
 
@@ -562,7 +564,7 @@ Pilot observations are excluded from the main result if the mutator or protocol 
 
 ### 4. Corpus Evaluation
 
-On each subject we repeat the runs for the selected [mutator and evaluator](#one-mutator-and-one-evaluator-per-run)
+On each subject we repeat the runs for the selected [mutator and test framework](#one-mutator-and-one-test-framework-per-run)
 with `--with-uncovered` and `--with-ignored`. We record the status of every generated mutation and the
 outcome and cost of each attempt. On projects outside the control, retain observed errors and timeouts.
 
@@ -571,7 +573,7 @@ mutations eligible under the [study population rules](#study-populations) or a r
 Include ignored mutations in the review and report disputed exclusions. [Verify proposed tests](#verifying-proposed-tests)
 before counting the improvements they demonstrate.
 
-When comparing two implementations of a mutator, we run them separately with the same evaluator on the same
+When comparing two implementations of a mutator, we run them separately with the same test framework on the same
 subjects in the same environment. The comparison reports mutations added, removed and shared, together with
 paired project-level results. Otherwise, aggregate totals can hide a regression in one project behind a larger project.
 
@@ -588,7 +590,7 @@ the conclusions. For example, measuring a mutant's peak resident memory tells us
 used at peak. To determine how much the mutation changed that peak, we also need the same measurement for
 the original code.
 
-The report covers the following points separately for each combination of mutator and evaluator.
+The report covers the following points separately for each combination of mutator and test framework.
 
 1. The declared transformation, decision rule, selected projects and revisions, environment, and number of runs.
 2. Syntactic validity rate.
@@ -599,7 +601,7 @@ The report covers the following points separately for each combination of mutato
    by reason, including disputed exclusions.
 5. Generation wall time, throughput, and peak memory.
 6. Mutant and matched-baseline evaluation times, overhead and amplification by status, plus the selected-test
-   workload when using a test framework.
+   workload when using a test runner.
 7. Mutant and matched-baseline peak memory, their overhead and amplification, and maximum combined run-level memory.
 8. End-to-end wall time and aggregate evaluation-time amplification.
 9. Outcome and runtime instability.
@@ -680,7 +682,7 @@ The terms below describe how we study a mutator in Infection.
 
 - A **subject** is one PHP project at the revision selected for the study. Together the subjects form the
   **corpus**.
-- A **control project** is a subject prepared to demonstrate which changes the selected evaluator can
+- A **control project** is a subject prepared to demonstrate which changes the selected test framework can
   detect and to document the exceptions.
 - The **evaluation claim** describes what we want to establish about the mutator, for which subjects and
   for what decision.
@@ -709,13 +711,13 @@ itself is the unit of observation.
 
 ### Runs and Observations
 
-- A **run** is one invocation of Infection on a subject with the selected mutator and evaluator.
+- A **run** is one invocation of Infection on a subject with the selected mutator and test framework.
 - An **observation** is a recorded result, such as a mutation's detection status in one run.
 - A **distinct mutation** is a particular change made by a mutator at a source location in a subject.
   Seeing the same change there in five runs gives five observations of one mutation.
-- An **evaluator** is the test framework or static analyser (SA) used to detect mutants in a run.
+- A **test framework** is the tool used to detect mutants, such as a test runner or a static analyser (SA).
 - A **mutant evaluation** determines the outcome for one mutant. An **evaluation attempt** is one invocation
-  of an evaluator. In a study run, only the selected evaluator can attempt to detect the mutant.
+  of a test framework. In a study run, only the selected test framework can attempt to detect the mutant.
 - The **native detection status** is the outcome Infection records before the study groups results. For
   example, `killed by SA` means a static analyser detected the mutant. A status can also explain why no
   evaluation took place.
@@ -772,7 +774,7 @@ itself is the unit of observation.
   for ten seconds while only ten seconds elapse for the user.
 - **Generation throughput** counts mutations generated per unit of time. **Evaluation workload** counts
   test selections across mutants. Selecting the same test for three mutants counts as three selections.
-- A **matched baseline** measures the same evaluator performing the same work on the original code under
+- A **matched baseline** measures the same test framework performing the same work on the original code under
   the same process conditions. **Nominal test time** estimates the duration of selected tests by adding
   their individual timings and excludes process startup.
 - **Overhead** measures the difference from the baseline. **Amplification** expresses the ratio to it.

@@ -110,6 +110,10 @@ textarea {
     font-size: var(--font-size-compact);
 }
 
+select:disabled {
+    color: var(--text-muted);
+}
+
 input::placeholder {
     color: var(--text-muted);
     opacity: 1;

@@ -12,6 +12,7 @@ import { renderReviewForm } from "./review-form.ts";
 
 interface State {
     series?: string;
+    projectRoot?: string;
     mutations: Map<string, IndexedMutation>;
     reviews: Map<string, ReviewRecord>;
     selectedId: string | null;
@@ -31,6 +32,22 @@ const state: State = {
 
 // ---------- loading ----------
 
+// The report has no root field. A project-local Composer binary identifies the root
+// even for other mutations in the same report that never ran a process.
+function findProjectRoot(records: ObservationRecord[]): string | undefined {
+    for (const { mutation, decisiveProcess } of records) {
+        const file = mutation?.source?.file?.replaceAll("\\", "/");
+        const command = decisiveProcess?.commandLine?.replaceAll("\\", "/");
+        if (!file || !command?.includes("/vendor/bin/")) continue;
+
+        for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
+            const root = file.slice(0, end + 1);
+            if (command.includes(`${root}vendor/bin/`)) return root;
+        }
+    }
+    return undefined;
+}
+
 async function loadReport(series?: string): Promise<Report> {
     const response = await fetch(seriesUrl("report", series));
     if (!response.ok) throw new Error(await response.text());
@@ -41,11 +58,12 @@ async function loadReport(series?: string): Promise<Report> {
     if (!saved.ok) throw new Error(await saved.text());
     const { reviews, error } = parseReviewsJson(await saved.text());
     if (error !== null) throw new Error(error);
-    return { mutations, reviews, warnings: [...errors, ...warnings] };
+    return { projectRoot: findProjectRoot(records), mutations, reviews, warnings: [...errors, ...warnings] };
 }
 
 function showReport(report: Report, mutationId?: string): void {
     autosave.flush();
+    state.projectRoot = report.projectRoot;
     state.mutations = report.mutations;
     state.reviews = report.reviews;
     state.selectedId = mutationId ?? state.selectedId;
@@ -160,10 +178,13 @@ function restoreFromUrl(): void {
 
 // ---------- rendering ----------
 
-function shortPath(path: string | undefined): string {
-    if (!path) return "(unknown file)";
-    const parts = path.split("/");
-    return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : path;
+function projectPath(file: string): string {
+    const path = file.replaceAll("\\", "/");
+    if (!/^(?:[A-Za-z]:)?\//.test(path)) return path;
+    if (state.projectRoot && path.startsWith(state.projectRoot)) return path.slice(state.projectRoot.length);
+
+    const src = path.lastIndexOf("/src/");
+    return src === -1 ? path : path.slice(src + 1);
 }
 
 function renderSidebar(): string | null {
@@ -180,7 +201,7 @@ function renderSidebar(): string | null {
     for (const { id, meta, unstable, reviewed, ignored, disputed } of visible) {
         const item = document.createElement("button");
         item.type = "button";
-        item.className = "m-item";
+        item.className = "mutation-item";
         item.setAttribute("aria-current", String(id === state.selectedId));
         item.setAttribute("aria-controls", "detail");
         item.onclick = () => {
@@ -202,7 +223,8 @@ function renderSidebar(): string | null {
         mutator.textContent = meta.mutatorName || "(unknown mutator)";
         const loc = document.createElement("span");
         loc.className = "loc";
-        loc.textContent = `${shortPath(meta.source?.file)}:${meta.source?.startLine ?? "?"}`;
+        const file = meta.source?.file ? projectPath(meta.source.file) : "(unknown file)";
+        loc.textContent = `${file}:${meta.source?.startLine ?? "?"}`;
         item.title = (reviewed ? "Reviewed" : "Unreviewed") + (unstable ? ", unstable" : "");
         if (ignored) {
             const label = disputed ? "Disputed" : "Ignored";
@@ -392,13 +414,11 @@ function renderDetail(mutationId: string | null, selected: Element | null): void
     // falls back to plain text when source data is missing instead of needing a second code path.
     const loc = document.createElement("a");
     loc.className = "loc";
-    loc.textContent = `${mutation.meta.source?.file ?? "?"}:${mutation.meta.source?.startLine ?? "?"}–${
-        mutation.meta.source?.endLine ?? "?"
-    }`;
-    if (mutation.meta.source) {
-        loc.href = `phpstorm://open?file=${encodeURIComponent(
-            mutation.meta.source.file,
-        )}&line=${mutation.meta.source.startLine}`;
+    const { source } = mutation.meta;
+    const file = source?.file ? projectPath(source.file) : "?";
+    loc.textContent = `${file}:${source?.startLine ?? "?"}–${source?.endLine ?? "?"}`;
+    if (source?.file) {
+        loc.href = `phpstorm://open?file=${encodeURIComponent(source.file)}&line=${source.startLine}`;
         loc.title = "Open in PhpStorm";
     }
     const id = document.createElement("div");
@@ -483,8 +503,8 @@ async function init(): Promise<void> {
     }
     const reports = await Promise.allSettled(
         keys.map(async (key): Promise<Series> => {
-            const [project, evaluator, mutator] = key.split("/");
-            return { key, project, evaluator, mutator, ...(await loadReport(key)) };
+            const [project, testFramework, mutator] = key.split("/");
+            return { key, project, testFramework, mutator, ...(await loadReport(key)) };
         }),
     );
     const available: Series[] = [];

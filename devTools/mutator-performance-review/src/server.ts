@@ -42,7 +42,7 @@ async function pilotSummary(directory: string) {
     const series = new Set<string>();
     for (const { series: key } of records) {
         if (typeof key !== "string" || !/^[\w-]+\/[\w-]+\/[\w-]+$/.test(key)) {
-            throw new SyntaxError("Expected project/evaluator/mutator in runs.jsonl");
+            throw new SyntaxError("Expected project/testFramework/mutator in runs.jsonl");
         }
         series.add(key);
     }

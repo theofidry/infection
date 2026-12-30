@@ -21,7 +21,7 @@
     flex: 1;
     overflow-y: auto;
 }
-.m-item {
+.mutation-item {
     --selection-width: 3px;
     inline-size: 100%;
     padding: 9px var(--space-6);
@@ -59,21 +59,19 @@
 .marker.unstable {
     color: var(--warn);
 }
-.m-item .body {
+.mutation-item .body {
     min-width: 0;
 }
-.m-item .mutator {
+.mutation-item .mutator {
     font-weight: var(--weight-semibold);
     font-size: var(--font-size-label);
     overflow-wrap: anywhere;
 }
-.m-item .loc {
+.mutation-item .loc {
     display: block;
     color: var(--text-muted);
     font-size: var(--font-size-caption);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .detail {

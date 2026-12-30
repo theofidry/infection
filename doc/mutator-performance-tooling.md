@@ -13,7 +13,7 @@ The [methodology](mutator-evaluation-methodology.md#study-records) defines what 
 The following fields can be kept together with the observations or linked to them through identifiers.
 
 - For each **run**, record the run ID, subject and revision, PHP and Infection versions, enabled mutator,
-  evaluator and its version, configuration, timeout and worker count.
+  test framework and its version, configuration, timeout and worker count.
 - For each **mutation**, record the mutator name, mutation ID, source location and diff.
 - For each **ignored mutation**, record the [source of the exclusion](#reporting-ignored-mutations)
   and any reason the developer supplied.
@@ -21,7 +21,7 @@ The following fields can be kept together with the observations or linked to the
   and individual attempts. Record the selected test count when applicable. Keep each attempt's outcome, wall
   time, peak resident memory and early termination information, along with matched baselines when available.
 - For each **review**, link the automated judgement and rationale to the distinct mutation, subject and
-  evaluator. Retain the proposed improvement, uncertainty, [test verification results](#actionability-reviews)
+  test framework. Retain the proposed improvement, uncertainty, [test verification results](#actionability-reviews)
   and any human override.
 
 The initial JSONL report supplies part of this information. The [roadmap](#roadmap) covers the remaining work.
@@ -97,7 +97,7 @@ frequency. Timing comparisons likewise need repeated mutant executions and match
 repetitions per mutation before aggregating mutations per project, so frequently repeated mutations and large projects
 do not receive accidental extra weight.
 
-Aggregate the repeated observations for each subject and evaluator before automated review. Use the
+Aggregate the repeated observations for each subject and test framework before automated review. Use the
 pilot to measure the cost of reviewing distinct mutations, including the cost of running proposed tests.
 Fix any sampling decisions in the study protocol before the main study.
 
@@ -143,7 +143,7 @@ Run `make mutator-performance-review` to start the [review app](../devTools/muta
 with Docker Compose. Reviewers can inspect diffs and process output, classify mutations and compare metrics
 across mutators. The [report picker](../devTools/mutator-performance-review/README.md#select-a-report)
 lists standalone JSONL files and pilot directories under `devTools/mutator-performance-review/var/reports/`.
-Selecting a pilot loads all series listed in its `runs.jsonl`. In pilot mode, Compare aligns evaluator
+Selecting a pilot loads all series listed in its `runs.jsonl`. In pilot mode, Compare aligns test framework
 outcomes by mutation ID within a project and mutator. Each series stores its own `reviews.json`.
 
 - **Client computes, server persists.** Vite serves the browser application. Hono handles
@@ -215,7 +215,7 @@ outcomes by mutation ID within a project and mutator. Each series stores its own
 The current review interface supports manual classification. The standard study needs automated
 review that can complete without human intervention. The tooling may use one model or combine several.
 Model selection and how to combine their outputs remain open implementation decisions. Present one
-judgement per reviewed mutation for the subject and evaluator, with its evidence and an option for a
+judgement per reviewed mutation for the subject and test framework, with its evidence and an option for a
 human to override it.
 
 The tooling must [run proposed tests](mutator-evaluation-methodology.md#verifying-proposed-tests)
@@ -271,7 +271,7 @@ can apply to one mutation.
 ```
 
 Each mutation appears once per run with its usual ID, diff and covering tests. Infection skips writing
-the mutant to disk and running an evaluator. The attempt history is empty and `decisiveProcess` is null.
+the mutant to disk and running a test framework. The attempt history is empty and `decisiveProcess` is null.
 Without the flag, a matching source-code pattern still produces an ignored observation as before.
 
 The [review tool](../devTools/mutator-performance-review/README.md#reviewing-exclusions) classifies
@@ -279,18 +279,18 @@ mutations ignored in every run as `non-actionable — ignored`. It shows each ex
 and counts each mutation once per distinct reason code. A dispute records the reviewer's explanation
 separately and leaves the classification unchanged. Mixed outcomes still require a manual review.
 
-### Isolating Mutators and Evaluators
+### Isolating Mutators and Test Frameworks
 
-The [study design](mutator-evaluation-methodology.md#one-mutator-and-one-evaluator-per-run) requires a
-separate series of runs for each mutator and evaluator. Keep the observations for each combination in a
-separate report file so the review tool can group repetitions by mutation ID without mixing evaluators.
+The [study design](mutator-evaluation-methodology.md#one-mutator-and-one-test-framework-per-run) requires a
+separate series of runs for each mutator and test framework. Keep the observations for each combination in a
+separate report file so the review tool can group repetitions by mutation ID without mixing test frameworks.
 
-By default, the configured static analyser runs on mutants that escape the test framework.
+By default, the configured static analyser runs on mutants that escape the tests.
 For an independent PHPStan series, pass `--static-analysis-only --static-analysis-tool=phpstan`.
 The analyser can also come from `staticAnalysisTool` in the project configuration.
 
 In this mode Infection checks the original code with the analyser, then runs the analyser on
-each eligible mutant. It skips test framework setup and coverage collection. All source locations
+each eligible mutant. It skips test runner setup and coverage collection. All source locations
 are eligible regardless of test coverage, so `--with-uncovered` is implicit. Each observation has
 an empty `tests` list. Use `--with-ignored` to include excluded mutations without evaluating them.
 The [control verifier](../tests/mutator-evaluation/control/verify) checks the PHPStan findings
@@ -302,8 +302,8 @@ The initial report leaves gaps in the evidence needed for the
 [mutator evaluation methodology](mutator-evaluation-methodology.md#limitations).
 
 - The [syntactic validity rate](mutator-evaluation-methodology.md#syntactic-validity-rate) depends on the
-  evaluator's status resolver. The PHPUnit resolver can report `syntax error`. The current PHPStan and Mago
-  resolvers cannot distinguish syntax errors from other findings, so the rate is unavailable for those evaluators.
+  test framework's status resolver. The PHPUnit resolver can report `syntax error`. The current PHPStan and Mago
+  resolvers cannot distinguish syntax errors from other findings, so the rate is unavailable for those test frameworks.
   The review tool calculates the rate from statuses alone and cannot detect this limitation.
 - **Peak resident memory** requires process measurements for both the mutant and its matched baseline.
   The report omits these measurements. The peak memory reported by a test framework alone cannot establish

@@ -2,6 +2,7 @@ import type { IndexedMutation, ReviewRecord } from "../shared/types.ts";
 import { el } from "./dom.ts";
 
 export interface Report {
+    projectRoot?: string;
     mutations: Map<string, IndexedMutation>;
     reviews: Map<string, ReviewRecord>;
     warnings: string[];
@@ -10,19 +11,29 @@ export interface Report {
 export interface Series extends Report {
     key: string;
     project: string;
-    evaluator: string;
+    testFramework: string;
     mutator: string;
 }
 
-function selectValue(id: string, values: string[], preferred: string): string {
+const testFrameworkNames = new Map([
+    ["phpunit", "PHPUnit"],
+    ["phpstan", "PHPStan"],
+]);
+
+export function testFrameworkName(key: string): string {
+    return testFrameworkNames.get(key) ?? key;
+}
+
+function selectValue(id: string, values: string[], preferred: string, label = (value: string) => value): string {
     const select = el<HTMLSelectElement>(id);
     select.replaceChildren();
     for (const value of new Set(values)) {
         const option = document.createElement("option");
         option.value = value;
-        option.textContent = value;
+        option.textContent = label(value);
         select.append(option);
     }
+    select.disabled = select.options.length === 1;
     select.value = values.includes(preferred) ? preferred : values[0];
     return select.value;
 }
@@ -40,12 +51,13 @@ export function setupPilot(series: Series[], activate: (report: Series, mutation
             preferred[0],
         );
         const candidates = series.filter((s) => s.project === project);
-        const evaluator = selectValue(
-            "pilot-evaluator",
-            candidates.map((s) => s.evaluator),
+        const testFramework = selectValue(
+            "pilot-test-framework",
+            candidates.map((s) => s.testFramework),
             preferred[1],
+            testFrameworkName,
         );
-        const reports = candidates.filter((s) => s.evaluator === evaluator);
+        const reports = candidates.filter((s) => s.testFramework === testFramework);
         const mutator = selectValue(
             "pilot-mutator",
             reports.map((s) => s.mutator),
@@ -58,19 +70,19 @@ export function setupPilot(series: Series[], activate: (report: Series, mutation
         renderComparison(
             candidates.filter((s) => s.mutator === mutator),
             (target, id) => {
-                choose([target.project, target.evaluator, target.mutator], id);
+                choose([target.project, target.testFramework, target.mutator], id);
             },
         );
     }
 
     el("pilot-controls").addEventListener("change", () => {
-        choose(["project", "evaluator", "mutator"].map((name) => el<HTMLSelectElement>(`pilot-${name}`).value));
+        choose(["project", "test-framework", "mutator"].map((name) => el<HTMLSelectElement>(`pilot-${name}`).value));
     });
     const wanted = new URL(location.href).searchParams.get("series");
     choose((series.find((s) => s.key === wanted) ?? series[0]).key.split("/"));
 }
 
-// Each evaluator keeps its own observations. Counts show repeated outcomes for the same mutation.
+// Each test framework keeps its own observations. Counts show repeated outcomes for the same mutation.
 function statuses(mutation: IndexedMutation): string {
     const counts = new Map<string, number>();
     for (const { detectionStatus } of mutation.observations) {
@@ -88,15 +100,15 @@ function renderComparison(reports: Series[], review: (target: Series, id: string
     const card = document.createElement("section");
     card.className = "card compare-card";
     const title = document.createElement("h3");
-    title.textContent = `Evaluator outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
+    title.textContent = `Test Framework outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
     const description = document.createElement("p");
     description.className = "desc";
     description.textContent =
-        "Select an outcome to review that mutation. A dash means the evaluator has no observation for that ID.";
+        "Select an outcome to review that mutation. A dash means the test framework has no observation for that ID.";
     const table = document.createElement("table");
     table.className = "pilot-outcomes";
     const heading = table.createTHead().insertRow();
-    for (const label of ["Mutation", ...reports.map((s) => s.evaluator)]) {
+    for (const label of ["Mutation", ...reports.map((s) => testFrameworkName(s.testFramework))]) {
         const th = document.createElement("th");
         th.scope = "col";
         th.textContent = label;

@@ -99,7 +99,7 @@ function texts(selector: string) {
 }
 
 function visibleMutators() {
-    return texts(".m-item .mutator");
+    return texts(".mutation-item .mutator");
 }
 
 const partialReviews = JSON.stringify({
@@ -190,7 +190,7 @@ test("reports invalid lines while keeping valid observations, diff types, and so
     await load({ report: `invalid\n${JSON.stringify(record)}` });
 
     expect(el("warnings").textContent).toContain("Line 1");
-    expect(document.querySelector(".m-item .loc")?.textContent).toBe("…/one/two/foo bar.php:12");
+    expect(document.querySelector(".mutation-item .loc")?.textContent).toBe("lib/one/two/foo bar.php:12");
     expect(document.querySelector(".mutation-header a")?.getAttribute("href")).toBe(
         "phpstorm://open?file=lib%2Fone%2Ftwo%2Ffoo%20bar.php&line=12",
     );
@@ -207,6 +207,34 @@ test("reports invalid lines while keeping valid observations, diff types, and so
     expect(document.querySelector(".output")?.textContent).toBe("OK");
 });
 
+test("Review shows project-relative paths and keeps the original PhpStorm target", async () => {
+    const root = "/work/src/Brick Money";
+    const file = "lib/Allocation/Strategy/Example.php";
+    const record = JSON.parse(sample.split("\n")[0]);
+    record.mutation.source.file = `${root}/${file}`;
+    const ignored = { ...record, detectionStatus: "ignored", decisiveProcess: null };
+    record.mutation = { ...record.mutation, id: "another" };
+    record.decisiveProcess.commandLine = `'php' '${root}/vendor/bin/phpunit'`;
+
+    await load({ report: [ignored, record].map((row) => JSON.stringify(row)).join("\n") });
+
+    expect(texts(".mutation-item .loc")).toEqual([`${file}:12`, `${file}:12`]);
+    expect(texts(".mutation-header .loc")).toEqual([`${file}:12–12`]);
+    expect(document.querySelector(".mutation-header a")?.getAttribute("href")).toBe(
+        `phpstorm://open?file=${encodeURIComponent(record.mutation.source.file)}&line=12`,
+    );
+});
+
+test("Review keeps the src directory when no project command is available", async () => {
+    const record = JSON.parse(sample.split("\n")[0]);
+    record.mutation.source.file = "/work/project/src/Command/Option/PathsArgument.php";
+    record.decisiveProcess = null;
+
+    await load({ report: JSON.stringify(record) });
+
+    expect(texts(".mutation-header .loc")).toEqual(["src/Command/Option/PathsArgument.php:12–12"]);
+});
+
 test("preserves drafts until classified, flushes edits on selection and removes a review on a second click", async () => {
     const posts = await load();
     const radio = () => document.querySelectorAll<HTMLInputElement>('input[name="classification"]')[0];
@@ -217,7 +245,7 @@ test("preserves drafts until classified, flushes edits on selection and removes 
 
     expect(posts).toEqual([]);
 
-    document.querySelector<HTMLButtonElement>('.m-item[aria-current="true"]')?.click();
+    document.querySelector<HTMLButtonElement>('.mutation-item[aria-current="true"]')?.click();
 
     expect(el<HTMLInputElement>("review-rationale").value).toBe("why");
 
@@ -240,7 +268,7 @@ test("preserves drafts until classified, flushes edits on selection and removes 
     change("review-reviewer", "Jane");
     change("review-proposedImprovement", "Add a test");
     change("review-uncertainty", "Low");
-    const rows = document.querySelectorAll<HTMLButtonElement>(".m-item");
+    const rows = document.querySelectorAll<HTMLButtonElement>(".mutation-item");
     rows[1].click();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -317,7 +345,7 @@ test("records without source metadata remain searchable by ID and have no editor
     });
 
     expect(visibleMutators()).toEqual(["(unknown mutator)"]);
-    expect(texts(".m-item .loc")).toEqual(["(unknown file):?"]);
+    expect(texts(".mutation-item .loc")).toEqual(["(unknown file):?"]);
     expect(texts(".mutation-header a")).toEqual(["?:?–?"]);
     expect(document.querySelector(".mutation-header a[href]")).toBeNull();
 
@@ -536,7 +564,7 @@ const ignoredReport = JSON.stringify({
 test("disputing an automatic classification leaves the original exclusions and rates intact", async () => {
     const posts = await load({ query: "?status=ignored", report: `${ignoredReport}\n${sample}` });
     expect(visibleMutators()).toEqual(["Plus · Ignored"]);
-    expect(document.querySelector<HTMLButtonElement>(".m-item")?.title).toBe("Reviewed, Ignored");
+    expect(document.querySelector<HTMLButtonElement>(".mutation-item")?.title).toBe("Reviewed, Ignored");
     expect(el<HTMLTextAreaElement>("review-exclusionDispute").value).toBe("");
     expect(texts("label[for=review-exclusionDispute]")).toEqual(["Dispute this exclusion (optional)"]);
     expect(el("review-progress-label").textContent).toBe("1 / 4 reviewed");
@@ -623,25 +651,43 @@ test("pilot restores the selected series and limits choices to available combina
         query: `?tab=metrics&series=${stan}`,
         pilot: { [unit]: escaped, [stan]: [escaped, killed].join("\n"), "infection/phpunit/TrueValue": other },
     });
-    expect(el<HTMLSelectElement>("pilot-evaluator").value).toBe("phpstan");
+    expect(texts("#pilot-test-framework option")).toEqual(["PHPUnit", "PHPStan"]);
+    expect(el<HTMLSelectElement>("pilot-test-framework").value).toBe("phpstan");
     expect(texts("#stats .chip")).toEqual(["Runs: 2", "Mutations: 1"]);
     expect(el("metrics-scope").hidden).toBe(true);
     change("pilot-project", "infection");
-    expect(texts("#pilot-evaluator option")).toEqual(["phpunit"]);
+    expect(texts("#pilot-test-framework option")).toEqual(["PHPUnit"]);
     expect(texts("#pilot-mutator option")).toEqual(["TrueValue"]);
     expect(new URL(location.href).searchParams.get("series")).toBe("infection/phpunit/TrueValue");
     expect(texts("#stats .chip")).toEqual(["Runs: 1", "Mutations: 1"]);
 });
 
-test("switching series flushes a pending edit to its original evaluator for a shared ID", async () => {
+test("pilot disables only the dropdowns with a single choice as the test framework changes", async () => {
+    await load({ pilot: { [unit]: escaped, [stan]: killed, "brick-money/phpunit/TrueValue": other } });
+    const project = el<HTMLSelectElement>("pilot-project");
+    const testFramework = el<HTMLSelectElement>("pilot-test-framework");
+    const mutator = el<HTMLSelectElement>("pilot-mutator");
+
+    expect(project.disabled).toBe(true);
+    expect(testFramework.disabled).toBe(false);
+    expect(mutator.disabled).toBe(false);
+
+    change("pilot-test-framework", "phpstan");
+    expect(mutator.disabled).toBe(true);
+
+    change("pilot-test-framework", "phpunit");
+    expect(mutator.disabled).toBe(false);
+});
+
+test("switching series flushes a pending edit to its original test framework for a shared ID", async () => {
     const destinations: string[] = [];
     const posts = await load({ pilot: { [unit]: escaped, [stan]: killed }, destinations });
     document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
     change("review-rationale", "why");
-    change("pilot-evaluator", "phpstan");
+    change("pilot-test-framework", "phpstan");
     expect(el<HTMLInputElement>("review-rationale").value).toBe("");
     document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
-    change("pilot-evaluator", "phpunit");
+    change("pilot-test-framework", "phpunit");
     expect(el<HTMLInputElement>("review-rationale").value).toBe("why");
     await vi.waitFor(() => expect(destinations).toEqual([unit, unit, stan]));
     expect(posts[1].rationale).toBe("why");
@@ -657,14 +703,16 @@ test("pilot compares the union of IDs and opens the selected outcome even with f
             ),
         },
     });
-    expect(texts(".pilot-outcomes thead th")).toEqual(["Mutation", "phpunit", "phpstan"]);
+    expect(texts(".pilot-outcomes thead th")).toEqual(["Mutation", "PHPUnit", "PHPStan"]);
     expect(texts(".pilot-outcomes td")).toEqual(["escaped, killed by tests", "escaped × 2", "—", "escaped"]);
     document.querySelector<HTMLButtonElement>(".pilot-outcomes button")?.click();
     expect(el("tab-review").classList.contains("active")).toBe(true);
     expect(el<HTMLInputElement>("search").value).toBe("");
     document.querySelector<HTMLButtonElement>(".pilot-outcomes td:last-child button")?.click();
-    expect(el<HTMLSelectElement>("pilot-evaluator").value).toBe("phpstan");
-    expect(document.querySelector(".m-item[aria-current=true]")).toBe(document.querySelectorAll(".m-item")[1]);
+    expect(el<HTMLSelectElement>("pilot-test-framework").value).toBe("phpstan");
+    expect(document.querySelector(".mutation-item[aria-current=true]")).toBe(
+        document.querySelectorAll(".mutation-item")[1],
+    );
 });
 
 test("a missing report leaves other series available", async () => {
@@ -690,7 +738,7 @@ test("the picker links to reports and summarises the available pilot combination
     expect(texts("#report-list a[href]")).toEqual(["pilot", "a & b.jsonl"]);
     expect(document.querySelectorAll<HTMLAnchorElement>("#report-list a")[1].search).toBe("?report=a%20%26%20b.jsonl");
     expect(texts("#report-list span")).toEqual([
-        "Pilot · brick-money · phpunit, phpstan · Plus · 2 rounds · 2 series",
+        "Pilot · brick-money · PHPUnit, PHPStan · Plus · 2 rounds · 2 series",
         "Standalone report",
         "Invalid pilot manifest",
     ]);

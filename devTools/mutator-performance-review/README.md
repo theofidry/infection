@@ -35,14 +35,17 @@ Refresh the picker after adding reports. The server can stay running.
 
 ## Review a pilot
 
+A **Test Framework** is any tool Infection uses to evaluate mutants. In the pilot,
+PHPUnit runs tests and PHPStan analyses the code. Each has its own results and reviews.
+
 The app reads `runs.jsonl` and loads each distinct series once.
 Reload the page to pick up additional rounds.
 
-- Choose a **Project**, **Evaluator** and **Mutator** to scope Review and Metrics.
-  The URL remembers the selected series.
-- **Compare** shows evaluator outcomes side by side for the selected project
+- Choose a **Project**, **Test Framework** and **Mutator** to scope Review and Metrics.
+  A dropdown is disabled when it has only one choice. The URL remembers the selected series.
+- **Compare** shows test framework outcomes side by side for the selected project
   and mutator. Each row represents one mutation ID. Counts group repeated
-  outcomes across rounds. Select an outcome to review it in that evaluator.
+  outcomes across rounds. Select an outcome to review the mutation for that test framework.
 - Each series has its own `reviews.json` next to `observations.jsonl`. A review
   applies across rounds within that series. PHPUnit and PHPStan keep separate
   reviews even when the mutation ID matches.
@@ -58,7 +61,11 @@ of the review status.
 1. The report loads automatically. Pick a mutation from the sidebar — search by
    mutator, file, or mutation ID (shown in the detail header, for
    cross-referencing against the raw report), or filter to
-   unreviewed, reviewed, unstable, ignored or disputed mutations. The source location in the detail header is a
+   unreviewed, reviewed, unstable, ignored or disputed mutations.
+   The sidebar and detail header show paths relative to the project. The app infers the
+   root from the recorded Composer `vendor/bin` path. If it cannot find the root,
+   it shows the path from `src/` when available and otherwise keeps the recorded path.
+   The source location in the detail header is a
    `phpstorm://` link that jumps straight to that file and line, if PhpStorm's
    protocol handler is set up on the machine the browser is running on.
 2. Read the diff and the recorded observations (status, selected tests, process
