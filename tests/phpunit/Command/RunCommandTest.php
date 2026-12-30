@@ -42,12 +42,16 @@ use Infection\FileSystem\Locator\RootsFileOrDirectoryLocator;
 use Infection\Metrics\MaxTimeoutCountReached;
 use Infection\Metrics\MinMsiCheckFailed;
 use Infection\Source\Exception\NoSourceFound;
+use Infection\StaticAnalysis\StaticAnalysisToolFactory;
+use Infection\TestFramework\AdapterInstallationDecider;
 use Infection\TestFramework\Common\Throwable\InitialTestsFailed;
+use Infection\TestFramework\Contracts\TestFramework;
 use Infection\TestFramework\Contracts\Throwable\InitialTestsFailed as InitialTestsFailedContract;
 use Infection\Testing\SingletonContainer;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -56,6 +60,46 @@ use Throwable;
 #[CoversClass(RunCommand::class)]
 final class RunCommandTest extends TestCase
 {
+    #[WithEnvironmentVariable('INFECTION_ALLOW_XDEBUG', '1')]
+    public function test_standalone_analysis_skips_test_framework_installation_and_creation(): void
+    {
+        $reachedAnalysis = new RuntimeException('Creating the static analysis tool.');
+        $container = Container::create()
+            ->cloneWithService(
+                AdapterInstallationDecider::class,
+                static fn (): never => throw new RuntimeException('Unexpected adapter installation check.'),
+            )
+            ->cloneWithService(
+                TestFramework::class,
+                static fn (): never => throw new RuntimeException('Unexpected test framework.'),
+            )
+            ->cloneWithService(StaticAnalysisToolFactory::class, static fn (): never => throw $reachedAnalysis)
+        ;
+        $tester = new CommandTester((new Application($container))->find('run'));
+
+        $this->expectExceptionObject($reachedAnalysis);
+
+        $tester->execute([
+            '--configuration' => 'tests/e2e/With_Ignored/infection.json5',
+            '--static-analysis-only' => true,
+            '--static-analysis-tool' => 'debug',
+        ]);
+    }
+
+    public function test_combined_analysis_checks_test_framework_installation(): void
+    {
+        $check = new RuntimeException('Checking the test framework adapter.');
+        $container = Container::create()->cloneWithService(
+            AdapterInstallationDecider::class,
+            static fn (): never => throw $check,
+        );
+        $tester = new CommandTester((new Application($container))->find('run'));
+
+        $this->expectExceptionObject($check);
+
+        $tester->execute(['--static-analysis-tool' => 'debug']);
+    }
+
     public function test_it_fails_when_threads_value_is_string_but_not_max(): void
     {
         $this->expectException(InvalidArgumentException::class);

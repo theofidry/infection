@@ -6,14 +6,11 @@
     "phpUnit": {
         "customPath": "../../../../vendor/bin/phpunit"
     },
-    "phpStan": {
-        "customPath": "../../../../vendor/bin/phpstan"
-    },
     "mutators": {
         "UnwrapArrayValues": true
     },
     "logs": {
-        "mutatorPerformance": "../../../../var/mutator-evaluation/control/unwrap-array-values.jsonl"
+        "mutatorPerformance": "../../../../var/mutator-evaluation/control/phpunit/unwrap-array-values.jsonl"
     },
     "timeout": 10,
     "minMsi": 100

@@ -33,18 +33,21 @@ cannot establish the full behaviour. The verifier runs Infection with `--with-un
 that PHPUnit kills all four array mutants and all eight match mutants. One additional call in
 `RecipientExport::names()` has the exclusion reason `EQUIVALENT` because `array_keys()` already returns
 a list. The report records it as the fifth mutation with status `ignored`.
-The control reports append to `var/mutator-evaluation/control/`.
 
-PHPStan checks the original `src/` at maximum level. The verifier then extracts each shared mutant
-from Infection's JSON report and analyses it as a standalone file. This works because each control's
-`src/` contains one self-contained file. The two array mutants must each produce `return.type` and
-the three enum mutants must each produce `match.unhandled`. These checks verify the controls only.
-Keep their results separate from corpus measurements.
+The verifier uses `infection.phpstan.json5` and `--static-analysis-only` for the shared cases in
+`src/`. PHPStan checks the original code at maximum level and evaluates each mutant. The verifier
+matches the mutation IDs against the PHPUnit run and checks for exactly one diagnostic per mutant.
+The two array mutants must produce `return.type` and the three enum mutants must produce `match.unhandled`.
+The controls disable ShipMonk's dead method, property and enum case checks because the temporary
+mutant files fall outside the paths where the extension recognises `@api`.
+
+Each control appends to separate reports in `var/mutator-evaluation/control/phpunit/` and
+`var/mutator-evaluation/control/phpstan/`. Keep these separate from corpus measurements.
 
 ## Prepare the corpus projects
 
-Run the commands below from the Infection repository root. You need a coverage driver for mutation
-testing. Brick Money's PHPUnit bootstrap requires `intl`, and its database tests use `pdo_sqlite`
+Run the commands below from the Infection repository root. Only the PHPUnit runs need a coverage driver.
+Brick Money's PHPUnit bootstrap requires `intl`, and its database tests use `pdo_sqlite`
 with an in-memory database.
 
 ```sh
@@ -87,5 +90,20 @@ The reports append to `var/mutator-evaluation/brick-money.jsonl` and `var/mutato
 Keep repetitions together. Move each report to a unique filename before switching to `MatchArmRemoval`
 or changing the study conditions.
 
-These commands exercise the pilot workflow. Infection cannot yet run PHPStan as the sole evaluator.
-See the [tooling limitations](../../doc/mutator-performance-tooling.md#measurement-limitations).
+## Run a PHPStan pilot
+
+After moving any previous reports, run the following from the repository root. The same report
+paths now collect only PHPStan observations. The analyser checks the original project first.
+
+```sh
+(
+    cd tests/mutator-evaluation/corpus/brick-money/project || exit 1
+    ../../../../../bin/infection -c ../infection.json5 --mutators=UnwrapArrayValues --threads=1 \
+        --static-analysis-only --static-analysis-tool=phpstan --with-ignored
+)
+bin/infection -c tests/mutator-evaluation/corpus/infection/infection.json5 --mutators=UnwrapArrayValues --threads=1 \
+    --static-analysis-only --static-analysis-tool=phpstan --with-ignored
+```
+
+See the [tooling limitations](../../doc/mutator-performance-tooling.md#missing-observations)
+before interpreting PHPStan results.

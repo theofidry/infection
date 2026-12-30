@@ -111,6 +111,7 @@ final class ConfigurationBuilder
         private array $mutantIds,
         private string $configPathname,
         private string $debugTestFrameworkLogFile,
+        private bool $staticAnalysisOnly = false,
     ) {
     }
 
@@ -159,6 +160,7 @@ final class ConfigurationBuilder
             mutantIds: $configuration->mutantIds,
             configPathname: $configuration->configurationPathname,
             debugTestFrameworkLogFile: $configuration->debugTestFrameworkLogFile,
+            staticAnalysisOnly: $configuration->staticAnalysisOnly,
         );
     }
 
@@ -617,6 +619,14 @@ final class ConfigurationBuilder
         return $clone;
     }
 
+    public function withStaticAnalysisOnly(bool $staticAnalysisOnly): self
+    {
+        $clone = clone $this;
+        $clone->staticAnalysisOnly = $staticAnalysisOnly;
+
+        return $clone;
+    }
+
     public function withStaticAnalysisTool(?string $staticAnalysisTool): self
     {
         $clone = clone $this;
@@ -698,6 +708,7 @@ final class ConfigurationBuilder
             mutantIds: $this->mutantIds,
             configurationPathname: $this->configPathname,
             debugTestFrameworkLogFile: $this->debugTestFrameworkLogFile,
+            staticAnalysisOnly: $this->staticAnalysisOnly,
         );
     }
 }

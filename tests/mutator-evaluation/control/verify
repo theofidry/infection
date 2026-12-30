@@ -10,10 +10,9 @@ trap 'rm -rf "$scratch"' EXIT
 verify_control() (
     local project=$1 kills=$2 shared=$3 diagnostic=$4 ignored=$5
     local report="$scratch/$project.json"
-    local phpstan="$root/vendor/bin/phpstan"
+    local analysis="$scratch/$project.phpstan.json"
     cd "$project"
 
-    "$phpstan" analyse --no-progress
     "$root/bin/infection" --with-uncovered --with-ignored --no-progress --no-interaction --logger-json="$report"
 
     # An ignored mutation contributes to the population but has no evaluation attempt.
@@ -26,22 +25,22 @@ verify_control() (
         end
     ' "$report" > "$scratch/ids"
 
-    # PHPStan normally sees only escapes. Check each shared mutant in isolation instead.
-    while read -r id; do
-        local mutant="$scratch/$id.php"
-        jq -r --arg id "$id" '.killed[] | select(.id == $id) | .mutator.mutatedSourceCode' "$report" > "$mutant"
-        local status=0
-        "$phpstan" analyse --no-progress --error-format=json "$mutant" \
-            > "$scratch/analysis.json" 2> "$scratch/analysis.log" || status=$?
-        if [[ $status != 1 ]] || ! jq -e --arg expected "$diagnostic" '
-            .errors == [] and [.files[].messages[].identifier] == [$expected]
-        ' "$scratch/analysis.json" >/dev/null; then
-            echo "$project expected $diagnostic for mutant $id" >&2
-            cat "$scratch/analysis.log" "$scratch/analysis.json" >&2
-            exit 1
-        fi
-        echo "$project $id $diagnostic"
-    done < "$scratch/ids"
+    "$root/bin/infection" -c infection.phpstan.json5 --static-analysis-only --with-ignored \
+        --no-progress --no-interaction --logger-json="$analysis"
+
+    # Match the shared mutations by ID and check PHPStan's JSON before the verbose stderr output.
+    jq -er --rawfile ids "$scratch/ids" --arg expected "$diagnostic" '
+        if .stats.totalMutantsCount == .stats.killedByStaticAnalysisCount
+            and ([.killedByStaticAnalysis[].id] | sort) == ($ids | split("\n") | map(select(length > 0)) | sort)
+        then .killedByStaticAnalysis[]
+        else error("PHPStan must detect exactly the shared mutants")
+        end |
+        (.processOutput | split("\n")[0] | fromjson) as $result |
+        if $result.errors == [] and [$result.files[].messages[].identifier] == [$expected]
+        then "\(.id) \($expected)"
+        else error("Expected only \($expected) for \(.id), got \($result)")
+        end
+    ' "$analysis"
 )
 
 verify_control unwrap-array-values 4 2 return.type 1

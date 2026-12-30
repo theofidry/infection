@@ -74,6 +74,7 @@ class MutationTestingRunner
         private readonly array $ignoreSourceCodeMutatorsMap,
         private readonly array $mutantIds = [],
         private readonly bool $withIgnored = false,
+        private readonly bool $staticAnalysisOnly = false,
     ) {
     }
 
@@ -93,8 +94,6 @@ class MutationTestingRunner
             ->tap($this->emitEvaluationStarted(...))
             ->cast($this->mutationToMutant(...))
             ->filter($this->shouldEvaluate(...))
-            ->filter($this->uncoveredByTest(...))
-            ->filter($this->takingTooLong(...))
             ->tap($this->materializeMutant(...))
             ->cast($this->testFramework->test(...))
         ;
@@ -144,7 +143,8 @@ class MutationTestingRunner
         }
 
         if ($mutation->ignoreAnnotations === [] && $patterns === []) {
-            return true;
+            return $this->staticAnalysisOnly
+                || ($this->uncoveredByTest($mutant) && $this->takingTooLong($mutant));
         }
 
         $this->eventDispatcher->dispatch(new MutantProcessWasFinished(

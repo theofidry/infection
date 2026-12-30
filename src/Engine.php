@@ -65,7 +65,7 @@ final readonly class Engine
 {
     public function __construct(
         private Configuration $config,
-        private TestFramework $testFramework,
+        private ?TestFramework $testFramework,
         private EventDispatcher $eventDispatcher,
         private MutationGenerator $mutationGenerator,
         private MutationTestingRunner $mutationTestingRunner,
@@ -117,6 +117,10 @@ final readonly class Engine
 
     private function runInitialTestSuite(): void
     {
+        if ($this->testFramework === null) {
+            return;
+        }
+
         $this->testFramework->checkRequirements();
 
         if ($this->config->skipInitialTests) {

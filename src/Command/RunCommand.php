@@ -110,6 +110,8 @@ final class RunCommand extends BaseCommand
 
     public const string OPTION_MUTANT_ID = 'id';
 
+    private const string OPTION_STATIC_ANALYSIS_ONLY = 'static-analysis-only';
+
     private const string OPTION_STATIC_ANALYSIS_TOOL = 'static-analysis-tool';
 
     private const string OPTION_STATIC_ANALYSIS_TOOL_OPTIONS = 'static-analysis-tool-options';
@@ -181,6 +183,12 @@ final class RunCommand extends BaseCommand
                     implode('", "', StaticAnalysisToolTypes::getTypes()),
                 ),
                 Container::DEFAULT_STATIC_ANALYSIS_TOOL,
+            )
+            ->addOption(
+                self::OPTION_STATIC_ANALYSIS_ONLY,
+                null,
+                InputOption::VALUE_NONE,
+                'Run only the configured static analyser on the original code and all eligible mutants without collecting test coverage',
             )
         ;
 
@@ -526,6 +534,7 @@ final class RunCommand extends BaseCommand
             mapSourceClassToTestStrategy: MapSourceClassToTestOption::get($io),
             projectDirectory: $this->getProjectDirectory($io),
             staticAnalysisTool: $commandHelper->getStringOption(self::OPTION_STATIC_ANALYSIS_TOOL, Container::DEFAULT_STATIC_ANALYSIS_TOOL),
+            staticAnalysisOnly: $input->getOption(self::OPTION_STATIC_ANALYSIS_ONLY) === true,
             mutantIds: $commandHelper->getStringListOption(self::OPTION_MUTANT_ID),
         );
     }
@@ -549,12 +558,14 @@ final class RunCommand extends BaseCommand
      */
     private function installTestFrameworkIfNeeded(Container $container, IO $io): void
     {
-        $installationDecider = $container->getAdapterInstallationDecider();
-
         $configuration = $container->getConfiguration();
-        $configTestFramework = $configuration->testFramework;
 
-        $adapterName = TestFrameworkOption::get($io) ?? $configTestFramework;
+        if ($configuration->staticAnalysisOnly) {
+            return;
+        }
+
+        $installationDecider = $container->getAdapterInstallationDecider();
+        $adapterName = TestFrameworkOption::get($io) ?? $configuration->testFramework;
 
         if (!$installationDecider->shouldBeInstalled($adapterName, $io)) {
             return;

@@ -15,8 +15,24 @@ foreach ($current as $record) {
 }
 
 $count = (int) $argv[1];
+$standalone = isset($argv[2]);
+$expectedStatus = $standalone ? 'killed by SA' : 'killed by tests';
 
-if (count($current) !== $count || count($byLine) !== $count || $byLine[26]['detectionStatus'] !== 'killed by tests') {
+if ($standalone) {
+    $attempts = array_map(
+        static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
+        array_slice(file('var/tmp/infection.debug.jsonl'), (int) $argv[2]),
+    );
+
+    if (array_column($attempts, 'stage') !== ['static-analysis-initial', 'static-analysis-mutant']
+        || $attempts[1]['mutationHash'] !== $byLine[26]['mutation']['id']
+        || $byLine[26]['tests'] !== []
+    ) {
+        throw new RuntimeException('Expected only the analyser baseline and one mutant analysis.');
+    }
+}
+
+if (count($current) !== $count || count($byLine) !== $count || $byLine[26]['detectionStatus'] !== $expectedStatus) {
     throw new RuntimeException('Unexpected population or duplicate mutation.');
 }
 
@@ -38,7 +54,7 @@ foreach (array_slice($expected, 0, $count - 1, true) as $line => $exclusions) {
     if ($record['detectionStatus'] !== 'ignored'
         || $record['exclusions'] !== $exclusions
         || $record['decisiveProcess'] !== null
-        || ($record['tests'] === []) !== ($line === 21)
+        || ($record['tests'] === []) !== ($standalone || $line === 21)
         || $record['mutation']['diff'] === ''
         || is_file('var/tmp/infection/mutant.' . $record['mutation']['id'] . '.infection.php')
     ) {

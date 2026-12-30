@@ -127,10 +127,10 @@ The following table maps the execution phases to the main implementation entry p
 | CLI entry           | `bin/infection`, `src/Command/RunCommand.php`                                                             | Parses CLI input and prepares the runtime configuration.                      |
 | Orchestration       | `src/Engine.php`                                                                                          | Coordinates the mutation-testing run.                                         |
 | Source Collection   | `src/Source/`, `src/Configuration/PositionalArgumentsClassifier.php`                                      | Finds source files, test files, and source symbol selectors.                  |
-| Artefact Collection | `src/Process/OriginalPhpProcess.php`, `src/TestFramework/Coverage/`, `src/TestFramework/Tracing/`         | Runs the initial test suite and loads coverage and trace artefacts.           |
+| Artefact Collection | `src/Process/OriginalPhpProcess.php`, `src/TestFramework/Coverage/`, `src/TestFramework/Tracing/`         | Checks the original code and collects coverage when running tests.           |
 | AST Processing      | `src/PhpParser/NodeTraverserFactory.php`                                                                  | Parses and enriches the AST, including node eligibility.                      |
 | Mutation Generation | `src/Mutation/FileMutationGenerator.php`, `src/Mutator/NodeMutationGenerator.php`, `src/Mutator/`         | Produces mutations from eligible nodes.                                       |
-| Mutant Analysis     | `src/Mutant/MutantCodeFactory.php`, `src/Process/Runner/ParallelProcessRunner.php`, `src/StaticAnalysis/` | Materialises and evaluates mutants, including static-analysis follow-up runs. |
+| Mutant Analysis     | `src/Mutant/MutantCodeFactory.php`, `src/Process/Runner/ParallelProcessRunner.php`, `src/StaticAnalysis/` | Evaluates mutants with tests, a static analyser, or both in sequence. |
 | Reporting           | `src/Metrics/`, `src/Logger/`, `src/Reporter/`, `src/Report/`                                             | Computes and emits mutation-testing results.                                  |
 
 
@@ -155,7 +155,8 @@ calls to memory-reserving functions. [\[1\]][ref-1]
 ### Artefact Collection
 
 The gathering of prerequisites such as coverage reports or cache files. This typically involves either validating
-provided artefacts or running the initial test suite.
+provided artefacts or running the initial test suite. With `--static-analysis-only`, Infection runs the
+analyser on the original code and skips test coverage collection.
 
 
 ### AST

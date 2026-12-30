@@ -878,6 +878,49 @@ final class MutationTestingRunnerTest extends TestCase
         $this->assertSame($history, $event->executionResult->getEvaluationHistory());
     }
 
+    public function test_standalone_analysis_evaluates_a_mutant_without_covering_tests(): void
+    {
+        $mutation = $this->createMutation(0, coveredByTests: false);
+        $mutant = MutantBuilder::withCompleteTestData()
+            ->withMutation($mutation)
+            ->build()
+        ;
+        $this->mutantFactoryMock->method('create')->willReturn($mutant);
+        $this->fileSystemMock->expects($this->once())->method('dumpFile');
+
+        $attempt = $this->createDryRunMutantProcess('PHPStan', DetectionStatus::ESCAPED);
+        $analysis = $this->createMock(TestFramework::class);
+        $analysis
+            ->expects($this->once())
+            ->method('test')
+            ->with($mutant)
+            ->willReturn(MutantProcessContainer::from($mutant, static fn (): MutantProcess => $attempt))
+        ;
+
+        $runner = new MutationTestingRunner(
+            $analysis,
+            $this->mutantFactoryMock,
+            new ParallelProcessRunner(1, poll: 0),
+            $this->eventDispatcher,
+            $this->fileSystemMock,
+            $this->diffSourceCodeMatcher,
+            false,
+            self::TIMEOUT,
+            [],
+            staticAnalysisOnly: true,
+        );
+
+        $runner->run([$mutation]);
+
+        $finished = array_values(array_filter(
+            $this->eventDispatcher->getEvents(),
+            static fn (object $event): bool => $event instanceof MutantProcessWasFinished,
+        ));
+        $this->assertCount(1, $finished);
+        $this->assertSame([$attempt], $finished[0]->executionResult->getEvaluationHistory());
+        $this->assertSame(DetectionStatus::ESCAPED, $finished[0]->executionResult->getDetectionStatus());
+    }
+
     public function test_it_emits_one_final_event_after_all_evaluators_finish(): void
     {
         $mutation = $this->createMutation(0);

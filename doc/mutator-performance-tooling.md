@@ -167,7 +167,7 @@ across mutators.
   independent reviews from different reviewers can still be joined and compared downstream by `mutationId` and
   `reviewer` — the tool itself does not merge them, and there is no `Assignments` mechanism yet.
 - **Live editing with Docker Compose.** The image installs the locked npm dependencies. Compose
-  mounts `src/` and `index.html` read-only and `var/` for report and review data. Vite watches
+  mounts `src/` read-only and `var/` for report and review data. Vite watches
   the client and shared modules and updates open tabs when they change.
 - **Per-mutator views.** The Metrics and Compare tabs both use `filterByMutator()` to select mutations
   and `computeMetrics()` to apply the same formulas to each mutator and to the full report.
@@ -230,8 +230,7 @@ replace that option with support for grouping distinct mutations under a shared 
 For example, three mutations that reveal one missing test contribute three actionable mutations and one
 proposed improvement. Keep a separate review for each mutation.
 
-Add the `already tested` and `ignored` non-actionable categories. Include both in the classified count.
-Record a dispute about an exclusion separately so it can be inspected without changing the rate.
+Add the `already tested` non-actionable category and include it in the classified count.
 
 ### Reporting Ignored Mutations
 
@@ -272,16 +271,27 @@ Each mutation appears once per run with its usual ID, diff and covering tests. I
 the mutant to disk and running an evaluator. The attempt history is empty and `decisiveProcess` is null.
 Without the flag, a matching source-code pattern still produces an ignored observation as before.
 
+The [review tool](../devTools/mutator-performance-review/README.md#reviewing-exclusions) classifies
+mutations ignored in every run as `non-actionable — ignored`. It shows each exclusion alongside the diff
+and counts each mutation once per distinct reason code. A dispute records the reviewer's explanation
+separately and leaves the classification unchanged. Mixed outcomes still require a manual review.
+
 ### Isolating Mutators and Evaluators
 
 The [study design](mutator-evaluation-methodology.md#one-mutator-and-one-evaluator-per-run) requires a
 separate series of runs for each mutator and evaluator. Keep the observations for each combination in a
 separate report file so the review tool can group repetitions by mutation ID without mixing evaluators.
 
-Infection currently runs the configured static analyser only when the mutant escapes the test framework.
-The initial JSONL report then describes the last attempt. Filtering those entries cannot establish how the
-analyser would have handled the other mutants. Studying PHPStan or Mago independently requires support for
-running it as the sole mutant evaluator.
+By default, the configured static analyser runs on mutants that escape the test framework.
+For an independent PHPStan series, pass `--static-analysis-only --static-analysis-tool=phpstan`.
+The analyser can also come from `staticAnalysisTool` in the project configuration.
+
+In this mode Infection checks the original code with the analyser, then runs the analyser on
+each eligible mutant. It skips test framework setup and coverage collection. All source locations
+are eligible regardless of test coverage, so `--with-uncovered` is implicit. Each observation has
+an empty `tests` list. Use `--with-ignored` to include excluded mutations without evaluating them.
+The [control verifier](../tests/mutator-evaluation/control/verify) checks the PHPStan findings
+against the same mutation IDs as the shared PHPUnit cases.
 
 ### Missing Observations
 
@@ -315,8 +325,6 @@ The initial report leaves gaps in the evidence needed for the
    approximating them.
 7. Add missing instrumentation incrementally: matched original-code baseline runs, mutation-generation time and
    memory, mutant and baseline peak resident memory, and identifiers needed to match repeated observations.
-8. Show [exclusions](#reporting-ignored-mutations) in the review tool, allow disputes and summarise ignored
-   mutations by reason, including those without a code.
-9. Exercise the complete workflow on a convenient Infection subset and refine the record format, review interface,
+8. Exercise the complete workflow on a convenient Infection subset and refine the record format, review interface,
    validation, and review process as practical problems emerge. Stabilise the protocol and report format only before a
    real corpus study needs reproducible results.

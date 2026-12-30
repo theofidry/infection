@@ -61,7 +61,7 @@ services:
     build: ./devTools/mutator-performance-review
     volumes:
       - ./devTools/mutator-performance-review/src:/opt/infection/devTools/mutator-performance-review/src:ro
-      - ./devTools/mutator-performance-review/index.html:/opt/infection/devTools/mutator-performance-review/index.html:ro
+      - ./devTools/mutator-performance-review/var:/opt/infection/devTools/mutator-performance-review/var
       - ./var:/opt/infection/var
     ports:
       - '8000:8000'

@@ -2,3 +2,11 @@ parameters:
     level: max
     paths:
         - src
+    # PHPStan's editor mode puts mutants outside src, where the detector misses @api.
+    shipmonkDeadCode:
+        detect:
+            deadMethods: false
+            deadEnumCases: false
+            deadProperties:
+                neverRead: false
+                neverWritten: false
