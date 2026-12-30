@@ -84,8 +84,13 @@ available. By default, one round runs all eight combinations of project, test fr
 tests/mutator-evaluation/run-evaluation 1
 ```
 
-Run without arguments or with `--help` to see the options. To run one mutator on both projects with both test frameworks,
-pass `--mutator UnwrapArrayValues` or `--mutator MatchArmRemoval`.
+Run without arguments or with `--help` to see the options. Pass `--mutator` once with a single
+name or a comma-separated list of distinct names without spaces. Each mutator runs separately
+on both projects with both test frameworks.
+
+```sh
+tests/mutator-evaluation/run-evaluation --mutator MatchArmRemoval,UnwrapArrayValues
+```
 
 The runner verifies each selected mutator's control once before the first round.
 If a control fails, the runner stops before creating or cleaning the evaluation directory.

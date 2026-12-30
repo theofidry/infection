@@ -16,7 +16,7 @@ readonly -a ALLOWED_MUTATORS=(UnwrapArrayValues MatchArmRemoval)
 # Print the command's purpose, arguments and defaults.
 usage() {
     cat <<EOF
-Usage: run-evaluation [--mutator NAME] [--report-dir DIR] [ROUNDS]
+Usage: run-evaluation [--mutator NAME[,NAME...]] [--report-dir DIR] [ROUNDS]
 
 Evaluate mutations in Brick Money and Infection with PHPUnit and PHPStan.
 Verify each selected mutator's control once before starting the evaluation.
@@ -24,7 +24,7 @@ Each round runs both test frameworks on both projects for each selected mutator.
 With no arguments, show this help. Use run-evaluation 1 to run one full round.
 
   ROUNDS            Positive number of rounds (default: 1).
-  --mutator NAME    Run one mutator (default: all).
+  --mutator LIST    Comma-separated mutator names (default: all).
                     Allowed values: ${ALLOWED_MUTATORS[*]}
   --report-dir DIR  Write to DIR (absolute or relative to the current directory).
                     Reruns replace evaluation results and keep manual reviews.
@@ -111,7 +111,7 @@ clean_report() (
 
 repetitions=
 report_dir=
-selected_mutator=
+mutator_list=
 
 if (( $# == 0 )); then
     set -- --help
@@ -132,11 +132,12 @@ while (( $# )); do
             continue
             ;;
         --mutator=*)
-            [[ -z $selected_mutator ]] || usage_error "Specify --mutator only once."
+            [[ -z $mutator_list ]] || usage_error "Specify --mutator only once."
 
-            selected_mutator=${1#*=}
+            mutator_list=${1#*=}
 
-            [[ -n $selected_mutator ]] || usage_error "--mutator requires a name."
+            [[ $mutator_list =~ ^[^,[:space:]]+(,[^,[:space:]]+)*$ ]] ||
+                usage_error "--mutator requires comma-separated names without spaces."
             ;;
         --report-dir=*)
             [[ -z $report_dir ]] || usage_error "Specify --report-dir only once."
@@ -160,12 +161,17 @@ done
 
 mutators=("${ALLOWED_MUTATORS[@]}")
 
-if [[ -n $selected_mutator ]]; then
-    if ! is_allowed_mutator "$selected_mutator"; then
-        usage_error "Expected one of ${ALLOWED_MUTATORS[*]} for --mutator."
-    fi
+if [[ -n $mutator_list ]]; then
+    IFS=, read -r -a mutators <<< "$mutator_list"
 
-    mutators=("$selected_mutator")
+    seen=,
+
+    for mutator in "${mutators[@]}"; do
+        is_allowed_mutator "$mutator" || usage_error "Unknown mutator '$mutator'. Expected one of ${ALLOWED_MUTATORS[*]}."
+        [[ $seen != *",$mutator,"* ]] || usage_error "Duplicate mutator '$mutator'."
+
+        seen+="$mutator,"
+    done
 fi
 
 repetitions=${repetitions:-1}
