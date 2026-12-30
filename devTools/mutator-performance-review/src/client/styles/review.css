@@ -62,9 +62,14 @@
 .mutation-item .body {
     min-width: 0;
 }
-.mutation-item .mutator {
+.mutation-item .mutation-id {
     font-weight: var(--weight-semibold);
-    font-size: var(--font-size-label);
+    font-size: var(--font-size-caption);
+    overflow-wrap: anywhere;
+}
+.mutation-item .mutator {
+    display: block;
+    font-size: var(--font-size-small);
     overflow-wrap: anywhere;
 }
 .mutation-item .loc {
@@ -89,7 +94,14 @@
     text-align: center;
 }
 
+.mutation-header .mutation-id {
+    color: var(--text-muted);
+    font-size: var(--font-size-fine);
+    margin-block-end: var(--space-2);
+    word-break: break-all;
+}
 .mutation-header h2 {
+    font-weight: var(--weight-regular);
     font-size: var(--font-size-heading);
     margin: 0 0 var(--space-2);
     color: var(--text);
@@ -112,12 +124,6 @@
 .mutation-header .loc[href]:hover {
     color: var(--accent);
     text-decoration-style: solid;
-}
-.mutation-header .mutation-id {
-    color: var(--text-muted);
-    font-size: var(--font-size-fine);
-    margin-block-start: var(--space-2);
-    word-break: break-all;
 }
 
 pre.diff {

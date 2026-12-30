@@ -7,11 +7,11 @@ import { createAutosave, type SaveStatus } from "./autosave.ts";
 import { el, renderReviewProgress } from "./dom.ts";
 import { renderCompare, renderMetrics } from "./metrics-view.ts";
 import { persistReview, seriesUrl, reportName, showReports } from "./reports.ts";
-import { setupEvaluation, type Report, type Series } from "./evaluation.ts";
+import { setupEvaluation, type EvaluationSelection, type Report, type Series } from "./evaluation.ts";
 import { renderReviewForm } from "./review-form.ts";
 
 interface State {
-    series?: string;
+    selection?: EvaluationSelection;
     projectRoot?: string;
     mutations: Map<string, IndexedMutation>;
     reviews: Map<string, ReviewRecord>;
@@ -115,7 +115,7 @@ function renderActiveMetrics(): void {
         const scope = state.mutatorScope;
         renderMetrics(scope ? filterByMutator(state.mutations, scope) : state.mutations, state.reviews, scope);
     }
-    if (!state.series && el("tab-compare").classList.contains("active")) {
+    if (!state.selection && el("tab-compare").classList.contains("active")) {
         renderCompare(state.mutations, state.reviews, state.compareMinMutations);
     }
 }
@@ -134,7 +134,7 @@ function updateUrl(): void {
     const q = el<HTMLInputElement>("search").value;
 
     const url = new URL(globalThis.location.href);
-    if (state.series) url.searchParams.set("series", state.series);
+    if (state.selection) url.searchParams.set("series", state.selection.key);
     if (tab === "review") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
     if (status === "all" || status === "") url.searchParams.delete("status");
@@ -218,6 +218,9 @@ function renderSidebar(): string | null {
 
         const body = document.createElement("span");
         body.className = "body";
+        const mutationId = document.createElement("span");
+        mutationId.className = "mutation-id mono";
+        mutationId.textContent = id;
         const mutator = document.createElement("span");
         mutator.className = "mutator";
         mutator.textContent = meta.mutatorName || "(unknown mutator)";
@@ -229,10 +232,10 @@ function renderSidebar(): string | null {
         if (ignored) {
             const label = disputed ? "Disputed" : "Ignored";
             item.title += `, ${label}`;
-            mutator.append(` · ${label}`);
+            mutationId.append(` · ${label}`);
         }
-        item.setAttribute("aria-label", `${mutator.textContent}, ${loc.textContent}, ${item.title}`);
-        body.append(mutator, loc);
+        item.setAttribute("aria-label", `${id}, ${mutator.textContent}, ${loc.textContent}, ${item.title}`);
+        body.append(mutationId, mutator, loc);
         item.append(marker, body);
         list.append(item);
     }
@@ -379,13 +382,18 @@ function saveReview(record: ReviewRecord, debounce: boolean): void {
     const previous = state.reviews.get(record.mutationId);
     if (!record.classification && (!previous || previous.classification === IGNORED_CLASSIFICATION)) return;
 
-    if (record.classification) state.reviews.set(record.mutationId, record);
-    else state.reviews.delete(record.mutationId);
+    const source = state.selection?.sources.find((s) => s.mutations.has(record.mutationId));
+    const targets = new Set([state.reviews]);
+    if (source) targets.add(source.reviews);
+    for (const reviews of targets) {
+        if (record.classification) reviews.set(record.mutationId, record);
+        else reviews.delete(record.mutationId);
+    }
 
     if (record.classification !== previous?.classification || hasDispute(record) !== hasDispute(previous)) {
         renderSidebar();
     }
-    autosave.save(record, debounce, state.series);
+    autosave.save(record, debounce, source?.key);
 }
 
 function renderDetail(mutationId: string | null, selected: Element | null): void {
@@ -408,6 +416,9 @@ function renderDetail(mutationId: string | null, selected: Element | null): void
 
     const header = document.createElement("div");
     header.className = "card mutation-header";
+    const id = document.createElement("div");
+    id.className = "mutation-id mono";
+    id.textContent = `ID: ${mutationId}`;
     const h2 = document.createElement("h2");
     h2.textContent = mutation.meta.mutatorName || "(unknown mutator)";
     // An <a> without an href isn't interactive (no click, no hover affordance), so this quietly
@@ -421,10 +432,7 @@ function renderDetail(mutationId: string | null, selected: Element | null): void
         loc.href = `phpstorm://open?file=${encodeURIComponent(source.file)}&line=${source.startLine}`;
         loc.title = "Open in PhpStorm";
     }
-    const id = document.createElement("div");
-    id.className = "mutation-id mono";
-    id.textContent = `ID: ${mutationId}`;
-    header.append(h2, loc, id);
+    header.append(id, h2, loc);
     detail.appendChild(header);
 
     const diffCard = document.createElement("div");
@@ -517,15 +525,15 @@ async function init(): Promise<void> {
         showEmptyState(failures.join(" "));
         return;
     }
-    setupEvaluation(available, (series, mutationId) => {
-        state.series = series.key;
+    setupEvaluation(available, (selection, mutationId) => {
+        state.selection = selection;
         state.mutatorScope = "";
         if (mutationId) {
             el<HTMLInputElement>("search").value = "";
             el<HTMLSelectElement>("filter-status").value = "all";
             switchTab("review");
         }
-        showReport({ ...series, warnings: [...failures, ...series.warnings] }, mutationId);
+        showReport({ ...selection, warnings: [...failures, ...selection.warnings] }, mutationId);
     });
 }
 

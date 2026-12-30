@@ -15,6 +15,28 @@ export interface Series extends Report {
     mutator: string;
 }
 
+export interface EvaluationSelection extends Report {
+    key: string;
+    sources: Series[];
+}
+
+const ALL_MUTATORS = "*";
+
+function selectSeries(sources: Series[]): EvaluationSelection {
+    const first = sources[0];
+    if (sources.length === 1) return { ...first, sources };
+
+    // Mutation IDs include the mutator. Rebuild the view from each series' current reviews.
+    return {
+        key: `${first.project}/${first.testFramework}/${ALL_MUTATORS}`,
+        sources,
+        projectRoot: sources.find((s) => s.projectRoot)?.projectRoot,
+        mutations: new Map(sources.flatMap((s) => [...s.mutations])),
+        reviews: new Map(sources.flatMap((s) => [...s.reviews])),
+        warnings: sources.flatMap((s) => s.warnings),
+    };
+}
+
 const testFrameworkNames = new Map([
     ["phpunit", "PHPUnit"],
     ["phpstan", "PHPStan"],
@@ -38,7 +60,10 @@ function selectValue(id: string, values: string[], preferred: string, label = (v
     return select.value;
 }
 
-export function setupEvaluation(series: Series[], activate: (report: Series, mutationId?: string) => void): void {
+export function setupEvaluation(
+    series: Series[],
+    activate: (report: EvaluationSelection, mutationId?: string) => void,
+): void {
     el("evaluation-controls").hidden = false;
     el("report-compare").hidden = true;
     el("evaluation-compare").hidden = false;
@@ -58,20 +83,23 @@ export function setupEvaluation(series: Series[], activate: (report: Series, mut
             testFrameworkName,
         );
         const reports = candidates.filter((s) => s.testFramework === testFramework);
+        const mutators = reports.map((s) => s.mutator);
         const mutator = selectValue(
             "evaluation-mutator",
-            reports.map((s) => s.mutator),
-            preferred[2],
+            mutators.length > 1 ? [ALL_MUTATORS, ...mutators] : mutators,
+            mutators.includes(preferred[2]) || preferred[2] === ALL_MUTATORS ? preferred[2] : mutators[0],
+            (value) => (value === ALL_MUTATORS ? "All" : value),
         );
-        const selected = reports.find((s) => s.mutator === mutator);
-        if (!selected) return;
+        const selected = reports.filter((s) => mutator === ALL_MUTATORS || s.mutator === mutator);
+        activate(selectSeries(selected), mutationId);
 
-        activate(selected, mutationId);
-        renderComparison(
-            candidates.filter((s) => s.mutator === mutator),
-            (target, id) => {
-                choose([target.project, target.testFramework, target.mutator], id);
-            },
+        el("evaluation-compare").replaceChildren(
+            ...selected.map((report) =>
+                renderComparison(
+                    candidates.filter((s) => s.mutator === report.mutator),
+                    (target, id) => choose([target.project, target.testFramework, target.mutator], id),
+                ),
+            ),
         );
     }
 
@@ -81,7 +109,7 @@ export function setupEvaluation(series: Series[], activate: (report: Series, mut
         );
     });
     const wanted = new URL(location.href).searchParams.get("series");
-    choose((series.find((s) => s.key === wanted) ?? series[0]).key.split("/"));
+    choose((wanted ?? series[0].key).split("/"));
 }
 
 // Each test framework keeps its own observations. Counts show repeated outcomes for the same mutation.
@@ -93,8 +121,7 @@ function statuses(mutation: IndexedMutation): string {
     return [...counts].map(([status, count]) => (count === 1 ? status : `${status} × ${count}`)).join(", ");
 }
 
-function renderComparison(reports: Series[], review: (target: Series, id: string) => void): void {
-    const container = el("evaluation-compare");
+function renderComparison(reports: Series[], review: (target: Series, id: string) => void): HTMLElement {
     const mutations = new Map<string, IndexedMutation>();
     for (const report of reports) {
         for (const [id, mutation] of report.mutations) mutations.set(id, mutation);
@@ -102,7 +129,7 @@ function renderComparison(reports: Series[], review: (target: Series, id: string
     const card = document.createElement("section");
     card.className = "card compare-card";
     const title = document.createElement("h3");
-    title.textContent = `Test Framework outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
+    title.textContent = `${reports[0].mutator} · Test Framework outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
     const description = document.createElement("p");
     description.className = "desc";
     description.textContent =
@@ -143,5 +170,5 @@ function renderComparison(reports: Series[], review: (target: Series, id: string
         }
     }
     card.append(title, description, table);
-    container.replaceChildren(card);
+    return card;
 }

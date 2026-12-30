@@ -42,9 +42,11 @@ The app reads `runs.jsonl` and loads each distinct series once.
 Reload the page to pick up additional rounds.
 
 - Choose a **Project**, **Test Framework** and **Mutator** to scope Review and Metrics.
-  A dropdown is disabled when it has only one choice. The URL remembers the selected series.
-- **Compare** shows test framework outcomes side by side for the selected project
-  and mutator. Each row represents one mutation ID. Counts group repeated
+  When the project and test framework have several mutators, choose **All** to
+  review their mutations together and see their combined metrics. The URL remembers
+  the selection. A dropdown is disabled when it has only one choice.
+- **Compare** shows test framework outcomes side by side in a separate table for
+  each selected mutator. Each row represents one mutation ID. Counts group repeated
   outcomes across rounds. Select an outcome to review the mutation for that test framework.
 - Each series has its own `reviews.json` next to `observations.jsonl`. A review
   applies across rounds within that series. PHPUnit and PHPStan keep separate
@@ -58,10 +60,9 @@ tucked away in Metrics. A circle marks an unreviewed mutation and a check mark
 indicates a review. An exclamation mark flags an unstable outcome independently
 of the review status.
 
-1. The report loads automatically. Pick a mutation from the sidebar — search by
-   mutator, file, or mutation ID (shown in the detail header, for
-   cross-referencing against the raw report), or filter to
-   unreviewed, reviewed, unstable, ignored or disputed mutations.
+1. The sidebar shows each mutation’s full ID, mutator name and source location.
+   Search by mutator, file, or mutation ID, or filter to unreviewed, reviewed,
+   unstable, ignored or disputed mutations.
    The sidebar and detail header show paths relative to the project. The app infers the
    root from the recorded Composer `vendor/bin` path. If it cannot find the root,
    it shows the path from `src/` when available and otherwise keeps the recorded path.
