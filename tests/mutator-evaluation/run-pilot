@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+repetitions=${1-1}
+
+if (( $# > 1 )) || [[ ! $repetitions =~ ^[1-9][0-9]*$ ]]; then
+    echo "Usage: $0 [positive repetition count]" >&2
+
+    exit 2
+fi
+
+cd "$(dirname "$0")"
+
+study=$PWD
+root=$(cd ../.. && pwd)
+money=$study/corpus/brick-money/project
+base=$root/var/mutator-evaluation
+
+cmp "$study/corpus/brick-money/composer.lock" "$money/composer.lock"
+
+for project in "$money" "$root"; do
+    for tool in phpunit phpstan; do
+        if [[ ! -x "$project/vendor/bin/$tool" ]]; then
+            echo "Missing $project/vendor/bin/$tool. Prepare both projects as described in $study/README.md." >&2
+
+            exit 1
+        fi
+    done
+done
+
+mkdir -p "$base"
+
+output=$(mktemp -d "$base/pilot-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
+
+echo "Pilot reports: $output"
+
+# Print the project's revision, working tree changes, lock file hash and evaluator versions as JSON.
+# $1 is the absolute path to the project root.
+describe_project() (
+    cd "$1"
+
+    revision=$(git rev-parse HEAD)
+    changes=$(git status --porcelain)
+    lock=$(git hash-object composer.lock)
+    phpunit=$(vendor/bin/phpunit --version)
+    phpstan=$(vendor/bin/phpstan --version)
+
+    jq -n --arg revision "$revision" --arg changes "$changes" --arg lock "$lock" \
+        --arg phpunit "$phpunit" --arg phpstan "$phpstan" \
+        '{revision: $revision, changes: $changes, composerLockBlob: $lock, phpunit: $phpunit, phpstan: $phpstan}'
+)
+
+describe_project "$root" > "$output/infection.json"
+describe_project "$money" > "$output/brick-money.json"
+
+jq -n --argjson repetitions "$repetitions" --arg php "$(php --version)" --arg extensions "$(php -m)" \
+    --arg infection "$("$root/bin/infection" --version)" \
+    '{repetitions: $repetitions, php: $php, extensions: ($extensions | split("\n")), infection: $infection,
+      cache: "reuse existing caches", order: "reverse on even repetitions"}' > "$output/settings.json"
+
+# Run one round of a series, validate the new observations and append a summary to runs.jsonl.
+# $1 is the round number, starting at 1.
+# $2 is the project name (brick-money or infection).
+# $3 is the evaluator (phpunit or phpstan).
+# $4 is the mutator name (UnwrapArrayValues or MatchArmRemoval).
+run_series() (
+    local round=$1 subject=$2 evaluator=$3 mutator=$4
+    local series=$subject/$evaluator/$mutator
+    local dir=$output/$series
+    local template=$study/corpus/$subject
+    local report=$dir/observations.jsonl
+    local log=$dir/$round.log summary=$dir/$round.json
+    local offset
+    local args=(--threads=1 --with-ignored --no-progress --no-interaction "--mutators=$mutator")
+
+    if [[ $subject == brick-money ]]; then
+        cd "$money"
+    else
+        cd "$root"
+    fi
+
+    if [[ $evaluator == phpstan ]]; then
+        args+=(--static-analysis-only --static-analysis-tool=phpstan)
+    else
+        args+=(--with-uncovered)
+    fi
+
+    echo "Round $round/$repetitions  $series"
+
+    if (( round == 1 )); then
+        mkdir -p "$dir"
+
+        # Resolve paths against the original configuration before moving it into the series directory.
+        jq --arg base "$template/" '
+            del(.["$schema"]) |
+            .source.directories |= map($base + .) |
+            .phpUnit.configDir |= $base + . |
+            .phpStan.configDir |= $base + . |
+            .logs.mutatorPerformance = "observations.jsonl"
+        ' "$template/infection.json5" > "$dir/infection.json"
+    fi
+
+    touch "$report"
+
+    offset=$(wc -l < "$report")
+    local command=("$root/bin/infection" -c "$dir/infection.json" "--logger-summary-json=$summary" "${args[@]}")
+
+    if ! "${command[@]}" > "$log" 2>&1; then
+        tail -40 "$log" >&2
+        echo "Run failed. See $log" >&2
+
+        exit 1
+    fi
+
+    tail -n "+$((offset + 1))" "$report" | jq -ecs --slurpfile summary "$summary" \
+        --arg series "$series" --argjson round "$round" --arg evaluator "$evaluator" --arg mutator "$mutator" \
+        --args '
+        if length != $summary[0].stats.totalMutantsCount
+            or (map(.mutation.id) | unique | length) != length
+            or (map(.runId) | unique | length) > 1
+            or any(.[];
+                (.runId | type != "string" or length == 0)
+                or (.mutation.id | type != "string" or length == 0)
+                or .mutation.mutatorName != $mutator
+                or ($evaluator == "phpstan" and (.tests != [] or .detectionStatus == "killed by tests"))
+                or ($evaluator == "phpunit" and .detectionStatus == "killed by SA"))
+        then error("Invalid observations for " + $series)
+        else {series: $series, round: $round, runId: .[0].runId, command: $ARGS.positional,
+              mutations: length,
+              statuses: (group_by(.detectionStatus) | map({key: .[0].detectionStatus, value: length}) | from_entries)}
+        end' -- "${command[@]}" | tee -a "$output/runs.jsonl" | jq -r '"  \(.mutations) mutations  \(.statuses)"'
+)
+
+matrix=()
+
+for subject in brick-money infection; do
+    for mutator in UnwrapArrayValues MatchArmRemoval; do
+        for evaluator in phpunit phpstan; do
+            matrix+=("$subject/$evaluator/$mutator")
+        done
+    done
+done
+
+for ((round = 1; round <= repetitions; round++)); do
+    for index in "${!matrix[@]}"; do
+        if (( round % 2 == 0 )); then
+            index=$((${#matrix[@]} - 1 - index))
+        fi
+
+        IFS=/ read -r subject evaluator mutator <<< "${matrix[index]}"
+
+        run_series "$round" "$subject" "$evaluator" "$mutator"
+    done
+done

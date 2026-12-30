@@ -8,9 +8,8 @@ for each mutator and evaluator. Start with `UnwrapArrayValues` and `MatchArmRemo
 | Brick Money | `corpus/brick-money/project` | Git submodule pinned by this repository |
 | Infection | This repository's `src/` and `tests/phpunit/` | Current checkout |
 
-Use a clean checkout and record `git rev-parse HEAD` and `git submodule status` before collecting
-observations. Keep the same revisions and lock files for all repetitions. Each project uses its own
-versions of PHPUnit and PHPStan.
+Use a clean checkout for study measurements. Keep the same revisions and lock files for all
+repetitions. Each project uses its own versions of PHPUnit and PHPStan.
 
 ## Verify the controls
 
@@ -61,49 +60,44 @@ composer install --working-dir="$money/project"
 Brick Money ignores its lock file. We keep a copy next to the submodule so subsequent installations
 resolve to the same versions. Its source, tests and evaluator configurations need no patches.
 
-## Check the original code
+## Run the pilot
+
+After preparing both projects, run one round from the repository root with Bash, Git, PHP and `jq`
+available. One round runs all eight combinations of project, evaluator and mutator.
 
 ```sh
-(
-    cd tests/mutator-evaluation/corpus/brick-money/project || exit 1
-    vendor/bin/phpunit
-    vendor/bin/phpstan analyse
-)
-vendor/bin/phpunit
-make phpstan
+tests/mutator-evaluation/run-pilot
 ```
 
-## Run a PHPUnit pilot
-
-Each subject has a dedicated Infection configuration. Run the Infection executable from the subject's
-working directory so it finds the subject's dependencies.
+For repeated observations, pass the number of complete rounds. For example, the following command
+starts a fresh pilot with three observations per mutation if all rounds generate the same population.
 
 ```sh
-(
-    cd tests/mutator-evaluation/corpus/brick-money/project || exit 1
-    ../../../../../bin/infection -c ../infection.json5 --mutators=UnwrapArrayValues --threads=1 --with-uncovered --with-ignored
-)
-bin/infection -c tests/mutator-evaluation/corpus/infection/infection.json5 --mutators=UnwrapArrayValues --threads=1 --with-uncovered --with-ignored
+tests/mutator-evaluation/run-pilot 3
 ```
 
-The reports append to `var/mutator-evaluation/brick-money.jsonl` and `var/mutator-evaluation/infection.jsonl`.
-Keep repetitions together. Move each report to a unique filename before switching to `MatchArmRemoval`
-or changing the study conditions.
+The runner uses one worker and reuses the project caches. Even rounds run in reverse order.
+Each invocation of Infection checks the original project with the selected evaluator before
+evaluating mutants. PHPUnit includes uncovered code. PHPStan runs with `--static-analysis-only`.
+Both include ignored mutations. A failed command stops the pilot and leaves the logs for diagnosis.
 
-## Run a PHPStan pilot
+### Inspect the results
 
-After moving any previous reports, run the following from the repository root. The same report
-paths now collect only PHPStan observations. The analyser checks the original project first.
+The runner prints a new directory under `var/mutator-evaluation/` for each pilot.
+The following files describe the pilot and its results.
 
-```sh
-(
-    cd tests/mutator-evaluation/corpus/brick-money/project || exit 1
-    ../../../../../bin/infection -c ../infection.json5 --mutators=UnwrapArrayValues --threads=1 \
-        --static-analysis-only --static-analysis-tool=phpstan --with-ignored
-)
-bin/infection -c tests/mutator-evaluation/corpus/infection/infection.json5 --mutators=UnwrapArrayValues --threads=1 \
-    --static-analysis-only --static-analysis-tool=phpstan --with-ignored
-```
+| File | Contents |
+| --- | --- |
+| `settings.json` | PHP and Infection versions, PHP extensions, number of rounds, run order and cache policy |
+| `brick-money.json`, `infection.json` | Git revision, working tree changes, Composer lock file hash and evaluator versions |
+| `runs.jsonl` | One entry per completed run with its series, round, run ID, command, population size and status counts |
 
-See the [tooling limitations](../../doc/mutator-performance-tooling.md#missing-observations)
-before interpreting PHPStan results.
+Each series has its own directory, for example `brick-money/phpstan/UnwrapArrayValues/`.
+It contains the resolved `infection.json`, a console log and a summary for each round
+(`1.log`, `1.json`, and so on), and the append-only `observations.jsonl` for the
+[review tool](../../devTools/mutator-performance-review/README.md). The runner checks the new
+observations against Infection's total and rejects duplicate mutation IDs within a run.
+If a run generates no mutations, its entry has a null run ID.
+
+Use one round to check the workflow. See the [tooling limitations](../../doc/mutator-performance-tooling.md#missing-observations)
+before interpreting timing or validity measurements.
