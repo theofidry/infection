@@ -68,24 +68,26 @@ directly and exercises the Hono routes against temporary files.
 From the repository root, run the checks in Docker.
 
 ```bash
-docker compose run --rm --build mutator-performance-review make test
+docker compose run --rm --build mutator-performance-review make check
 ```
 
 For local development in `devTools/mutator-performance-review/`, use GNU Make, Node.js 26.15.1 and npm 11.21.3
 to match the Docker image. npm enforces engine requirements, checks peer dependencies and blocks
 Git dependencies. A seven-day cooldown applies when npm resolves new versions.
-`make install` runs `npm clean-install` to install the versions recorded in the lockfile.
+
+Targets that use local tools run `npm clean-install` automatically when `node_modules` is missing
+or when `package.json`, `package-lock.json` or `.npmrc` is newer than npm's installed lockfile.
+Use `make install` to run this check separately.
 
 ```bash
-make install
-make test
+make check
 make serve
 ```
 
-Run `make help` to list all targets. Use `make cs` (or `make cs-fix`) locally to apply formatting.
+Run `make help` to list the main targets. Use `make cs` locally to apply formatting.
 `make cs-check` checks formatting without writing files.
 
-`make test` runs `make autoreview` followed by `make test-unit` (Vitest). The autoreview target
+`make check` runs `make autoreview` followed by `make test-unit` (Vitest). The autoreview target
 checks formatting, TypeScript types and Biome lint rules, then runs `make audit`.
 The audit uses `npm audit --omit=dev` to check Hono, Chart.js and their dependencies.
 Run `npm audit` separately to include development tools such as Vite and its Hono plugin.
