@@ -4,9 +4,10 @@
         "indentWidth": 4,
         "lineWidth": 120
     },
-    "css": {
+    "html": {
+        "experimentalFullSupportEnabled": true,
         "formatter": {
-            "indentWidth": 2
+            "enabled": true
         }
     },
     "files": {

@@ -77,7 +77,7 @@ tucked away in Metrics.
 
 ## Development
 
-Vite serves `index.html` and `src/client/app.ts`. It updates the browser when
+Vite serves `src/client/index.html` at `/`. It updates the browser when
 you edit the HTML, CSS or client modules, including imports from `src/shared/`.
 Hono handles the API routes in `src/server.ts`. Vite loads server edits on the
 next request. Restart with `make mutator-performance-review` after changing

@@ -9,7 +9,7 @@ WORKDIR /opt/infection/devTools/mutator-performance-review
 COPY Makefile .npmrc package.json package-lock.json ./
 RUN make install
 
-COPY biome.json tsconfig.json vite.config.ts index.html ./
+COPY biome.json tsconfig.json vite.config.ts ./
 COPY src src
 COPY testdata testdata
 
