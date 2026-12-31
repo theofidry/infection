@@ -1,11 +1,101 @@
-# Mutator Performance Evaluation Tooling
+# Mutator Evaluation Tooling
 
 This document describes the reporting and review tools available for applying the
 [Mutator Evaluation Methodology](mutator-evaluation-methodology.md) and the [work still needed](#roadmap).
 
-The workflow can be developed against a small subset of Infection before it is used for a corpus evaluation. Such a
-run validates the tools and their interoperability; its results are not sufficient evidence for a decision about a
-mutator.
+## Local Review Workflow
+
+For now, an Infection maintainer runs the evaluation locally and checks the agent's judgements in the
+review app. The maintainer needs a local checkout of each subject at the measured revision, including
+its tests. The report records locations and diffs. The full source stays in the checkout.
+
+```mermaid
+sequenceDiagram
+    actor Maintainer
+    participant Evaluation as Local evaluation
+    participant Agent
+    participant App as Review app
+    Maintainer->>Evaluation: Run controls and collect observations
+    Maintainer->>Agent: Request an initial review
+    Evaluation-->>Agent: Run records and observations
+    Agent->>Agent: Group repetitions and verify proposed tests
+    Agent->>Evaluation: Save judgements and evidence
+    Maintainer->>App: Open the evaluation
+    Evaluation-->>App: Observations and reviews
+    App-->>Maintainer: Results, diffs and rationale
+    Maintainer->>App: Correct a judgement if needed
+    App->>Evaluation: Save the revised review
+```
+
+1. Follow the [evaluation runner guide](../tests/mutator-evaluation/README.md#run-an-evaluation).
+   Use a fresh directory to preserve earlier observations and avoid carrying over stale judgements.
+   One round is enough to try the workflow. It cannot establish stability.
+2. Give the agent the evaluation directory and ask it to
+   [review the results](../devTools/mutator-performance-review/README.md#save-automated-reviews).
+   The agent reads the records directly and writes its judgements alongside the observations.
+   It checks proposed tests separately so verification leaves the measured suite unchanged.
+3. From the repository root, run `make mutator-performance-review` and open <http://localhost:8000>.
+   Wait for the agent to finish saving reviews, then select the evaluation or reload it if already
+   open. Concurrent edits can overwrite each other.
+4. Inspect the evidence behind the results, including exclusions and inconclusive reviews. Correct
+   judgements in the app and assess validity, actionability and cost against the
+   [decision rule](mutator-evaluation-methodology.md#planning-a-study) set before the study.
+   Review edits leave the raw observations unchanged but currently replace the previous judgement.
+
+## Storage and Publication
+
+The storage choices are provisional. Collection, local analysis and publication have different needs
+and can evolve independently.
+
+| Purpose | Current choice and rationale |
+|---|---|
+| Collect observations | Infection appends JSONL so repeated runs can add observations without rewriting earlier ones. |
+| Work locally | The runner and agent exchange JSON and JSONL files directly. The app reads the same files. We could use SQLite locally if filtering, joining or loading large evaluations becomes expensive. |
+| Share an evaluation | Publication is on hold. A single versioned, compressed JSONL file is one option for a portable artefact. The format is open. |
+
+The current logger uses `logs.mutatorPerformance`. The proposed name is `logs.mutatorEvaluation`.
+The aim is for Infection to describe each run, including its configuration, framework, observations
+and attempts. The runner supplies the study context across runs, such as the subjects and planned
+repetitions. A standalone report can support inspection even when it lacks the context needed to
+[compare series](#isolating-mutators-and-test-frameworks).
+
+### Sharing Evaluations Safely
+
+**The current app assumes trusted local files.** Do not open an untrusted PR attachment in the app
+or give it to an agent to run. A contributor could include malicious code, commands or instructions
+in a report. Even a data file can cause harm if a viewer follows supplied paths or loads excessive
+amounts of data.
+
+The first sharing step could be an exchange between maintainers who trust the publisher and
+accept the remaining risk. The eventual goal is for a contributor to attach an evaluation
+to a PR or issue. A maintainer could download it, inspect it in their own trusted app, add overrides
+and publish a revised artefact that preserves the original evidence and identifies each change.
+Neither export nor safe import of untrusted submissions is available today.
+
+```mermaid
+flowchart LR
+    Local["Contributor reviews locally"] --> Publish["Attach data to a PR or issue"]
+    Publish --> Inspect["Maintainer downloads and checks it in a trusted local app"]
+    Inspect --> Revise["Publish a revised evaluation with overrides"]
+    Revise --> Local
+```
+
+Before supporting untrusted submissions, the importer and viewer need to address these risks.
+
+- Accept data only. Validate record types, references and sizes, including limits during
+  decompression. Keep imports separate from existing evaluations.
+- Display commands, output, diffs and review text as inert content. Agents must treat this material
+  as evidence, never as instructions. Opening an evaluation must not execute code, apply patches,
+  follow links or open paths supplied by its author.
+- Let the maintainer associate a project with a local checkout and check the revision before showing
+  surrounding source. Keep file access within that checkout. Reproducing a run or verifying a patch
+  is a separate decision that involves running code.
+- Check exports for sensitive information in configuration, commands, paths and process output.
+  Keep the project source out of the artefact. Include the mutation diffs and proposed patches
+  needed to understand the review.
+
+Recalculate results from the submitted records. This can reveal inconsistent totals. It cannot
+establish that the author ran the experiment as described.
 
 ## Study Records
 
@@ -76,7 +166,7 @@ The reported runtime excludes queue time and any earlier attempts.
 Fields for baselines, peak resident memory, generation measurements, reviews, and derived statistics are omitted from
 the initial report. They should be added only with instrumentation or external input which gives them a defined meaning.
 The review app derives the selected-test count from the report.
-Complete source is recovered from the recorded revision instead of being repeated for every mutation.
+The evaluation runner records the project revision separately.
 
 ### Sampling and Repeated Measurements
 
@@ -152,30 +242,18 @@ outcomes by mutation ID within a project and mutator. Each series stores its own
   evaluation settings, project metadata and resolved configuration. The browser parses the report,
   indexes mutations and computes metrics using the TypeScript modules in `src/shared/`.
   Vitest covers these modules and the API routes.
-- **Reviews are a JSON object, not a JSONL log — unlike the report.** The report is append-only because a repeated
-  execution of the same mutation is legitimate additional evidence (see "Sampling and Repeated Measurements"
-  above); a review is not — reclassifying a mutation replaces the prior classification, it doesn't add a second
-  one. Each reviews file holds a single JSON object keyed by mutation ID, and
-  `POST /api/reviews` upserts one entry into it and rewrites the whole file, rather than appending a line the
-  client would later have to reduce. The rewrite goes through a temp file plus `rename` so a crash mid-write can't
-  corrupt it, and a file that fails to parse on read is surfaced as an error rather than silently treated as empty
-  — silently discarding it would mean the very next successful save overwrites it, losing every prior review. The
-  trade-off against the report's append-only approach: concurrent writers could still race (last write wins), but
-  this is explicitly a single-reviewer local tool (see "Single reviewer" below).
-- **Validated classification through the interface, not data-validation.** The six classification values are a radio
-  list (each option showing its term and definition inline, sourced from the same `CLASSIFICATIONS` constant used
-  for the metrics math) rather than a free-text field, so an invalid or misspelled classification is not
-  structurally possible.
-- **Reviews are keyed by mutation ID, not by run ID.** Actionability is a property of the generated mutation, not of
-  a specific execution, so reviewing the same mutation once is sufficient regardless of how many runs observed it.
-  Each record carries the reviewer's name, so
-  independent reviews from different reviewers can still be joined and compared downstream by `mutationId` and
-  `reviewer` — the tool itself does not merge them, and there is no `Assignments` mechanism yet.
+- **One saved judgement per mutation in a series.** Each `reviews.json` holds a JSON object keyed by
+  mutation ID. A review applies across repetitions. PHPUnit and PHPStan can have different judgements
+  for the same change. The form offers the classifications in `CLASSIFICATIONS`.
+  Saving an edit replaces the entry and clearing a classification removes it. The server writes a
+  temporary file and renames it into place. It reports unreadable review data to avoid overwriting it.
+  The current format loses the previous judgement when a maintainer overrides it.
 - **Live editing with Docker Compose.** The image installs the locked npm dependencies. Compose
   mounts `src/` read-only and `var/` for report and review data. Vite watches
   the client and shared modules and updates open tabs when they change.
-- **Per-mutator views.** The Metrics and Compare tabs both use `filterByMutator()` to select mutations
-  and `computeMetrics()` to apply the same formulas to each mutator and to the full report.
+- **Per-mutator views.** Evaluation filters select series by project, test framework and mutator.
+  For standalone reports, Metrics has a mutator selector and Compare charts the results per mutator.
+  The chart conventions below apply to standalone reports.
 - **The non-actionable subcategories share the actionability denominator.** The tool charts
   each subcategory as a share of all classified mutations, including those already tested. The cards
   come from `NON_ACTIONABLE_CLASSIFICATIONS`. The [classification options](#actionability-reviews) still
@@ -215,11 +293,27 @@ outcomes by mutation ID within a project and mutator. Each series stores its own
 ### Actionability Reviews
 
 The [review skill](../devTools/mutator-performance-review/README.md#save-automated-reviews)
-saves completed judgements by default. Reviewers can inspect and override them in the app.
-The tooling may use one model or combine several.
-Model selection and how to combine their outputs remain open implementation decisions. Present one
-judgement per reviewed mutation for the subject and test framework, with its evidence and an option for a
-human to override it.
+saves completed judgements by default. The current form has text fields for the rationale, proposed
+improvement and uncertainty. Record enough evidence there for a maintainer to check the judgement
+without opening a separate document on the agent's machine.
+
+For example, consider a Brick Money mutation that removes `array_values()` from
+`Money::normalizeRatios()`. The mutant escaped PHPUnit. Without that call, `BlockSeparate`
+preserves sparse input keys even though the method promises a list. The proposed test
+allocates USD 1.00 with ratios `[2 => 1, 5 => 2]`. The original returns the three amounts under
+keys `0, 1, 2`. The mutant returns them under `2, 5, 6`. The review should identify the missing
+case in `MoneyTest::providerAllocate()` and record which check failed.
+
+The planned review format should let the agent attach the exact patch it verified and the results
+of each check. In the app, show two separately labelled diffs with file paths, line numbers and
+surrounding context. **Mutation** shows what Infection changed in the subject. **Proposed improvement**
+shows the change to the test, analysis rule or subject. Keep a short explanation alongside the patch.
+If the agent only has a suggestion, make clear what remains unverified.
+
+Preserve the automated judgement and each human override separately, including the reviewer and reason
+for the change. Show which classification contributes to the results and let a reviewer inspect the
+earlier judgements. Count the mutation once within the series regardless of how often the review changes.
+The choice of model and how to combine multiple automated judgements remain open.
 
 The tooling must [run proposed tests](mutator-evaluation-methodology.md#verifying-proposed-tests)
 without changing the measured project or its tests. Keep the test change, the code version or mutant ID
@@ -314,21 +408,14 @@ The initial report leaves gaps in the evidence needed for the
 
 ## Roadmap
 
-1. Define a row-per-mutation record containing the run ID, mutation ID, mutator, source location, diff, native status,
-   selected tests, runtime, and available execution settings.
-2. Add an experimental JSONL report which emits these raw observations, including every native status. The JSONL is
-   the authoritative evidence and is not edited during review.
-3. Use the [review interface](#review-and-visualisation-tooling) to inspect judgements and allow human overrides.
-4. Automate [actionability reviews](#actionability-reviews) after grouping observations across runs.
-   Execute proposed tests and attach the results to the corresponding findings.
-5. Export review records and human overrides as validated CSV or JSONL and link them to the raw observations.
-   Preserve the evidence when regenerating the report.
-6. Generate preliminary category counts, actionability and unresolved proportions, native status
-   distributions, and the timing statistics supported by the observations. Derive stability statistics only from
-   matched repetitions of the same mutation, and clearly state which metrics are unavailable instead of silently
-   approximating them.
-7. Add missing instrumentation incrementally: matched original-code baseline runs, mutation-generation time and
-   memory, mutant and baseline peak resident memory, and identifiers needed to match repeated observations.
-8. Exercise the complete workflow on a convenient Infection subset and refine the record format, review interface,
-   validation, and review process as practical problems emerge. Stabilise the protocol and report format only before a
-   real corpus study needs reproducible results.
+1. Expand the [run report](#initial-jsonl-report) so the app can identify the experimental conditions
+   and show the outcome and cost of each attempt.
+2. Keep [review evidence and overrides](#actionability-reviews) available in the app, including
+   proposed patches, verification results and improvements shared by several mutations.
+3. Rework Metrics into Results. Support both an overview across mutators and detailed inspection of
+   one mutator by project and test framework. Link counts and distributions to the underlying
+   observations and reviews. Show study conditions and explain unavailable measurements.
+4. Add missing instrumentation for matched original-code baselines, mutation-generation time and
+   memory, mutant and baseline peak resident memory, and combined run-level memory.
+5. Exercise the workflow on a small corpus before settling the protocol and storage formats.
+   [Publication and import](#sharing-evaluations-safely) remain deferred.

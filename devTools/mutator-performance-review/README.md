@@ -20,6 +20,10 @@ Node.js 26. Docker is the only local prerequisite.
 
 ## Select a report
 
+Use reports you generated locally. The app assumes trusted files. See
+[Sharing evaluations safely](../../doc/mutator-performance-tooling.md#sharing-evaluations-safely)
+before considering a report from someone else.
+
 The picker lists reports in `devTools/mutator-performance-review/var/reports/`,
 most recently updated first. Choose a report to open it. Bookmark the URL to
 return to that report or use **Change report** to reopen the picker.
