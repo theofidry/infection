@@ -1,10 +1,10 @@
 import { CLASSIFICATIONS, IGNORED_CLASSIFICATION } from "../shared/classifications.ts";
 import { filterByMutator, indexMutations, parseJsonl, parseReviewsJson, summariseMutators } from "../shared/parse.ts";
-import { BAD_STATUSES, hasDispute, STATUS } from "../shared/metrics.ts";
+import { hasDispute } from "../shared/metrics.ts";
 import { selectSidebar } from "./sidebar.ts";
-import type { IndexedMutation, Observation, ObservationRecord, ReviewRecord } from "../shared/types.ts";
+import type { IndexedMutation, ObservationRecord, ReviewRecord } from "../shared/types.ts";
 import { createAutosave, type SaveStatus } from "./autosave.ts";
-import { el, renderReviewProgress } from "./dom.ts";
+import { copyable, el, renderReviewProgress } from "./dom.ts";
 import { renderCompare, renderMetrics } from "./metrics-view.ts";
 import { persistReview, seriesUrl, reportName, showReports } from "./reports.ts";
 import {
@@ -14,6 +14,7 @@ import {
     type Report,
     type Series,
 } from "./evaluation.ts";
+import { renderObservations } from "./observations.ts";
 import { renderReviewForm } from "./review-form.ts";
 
 interface State {
@@ -319,74 +320,6 @@ function renderDiff(diff: string | undefined): HTMLPreElement {
     return pre;
 }
 
-function renderObservations(observations: Observation[]): HTMLDivElement {
-    const wrap = document.createElement("div");
-
-    for (const obs of observations) {
-        const details = document.createElement("details");
-        details.className = "obs";
-
-        const summary = document.createElement("summary");
-        const run = document.createElement("span");
-        run.className = "run";
-        run.textContent = `run ${obs.runId.slice(0, 10)}…`;
-        const status = document.createElement("span");
-        status.className = `status ${BAD_STATUSES.has(obs.detectionStatus) ? "bad" : "good"}`;
-        status.textContent = obs.detectionStatus;
-        summary.append(run, status);
-        details.appendChild(summary);
-
-        if (obs.detectionStatus === STATUS.IGNORED) {
-            details.open = true;
-            const exclusions = document.createElement("ul");
-            exclusions.className = "exclusions";
-            for (const exclusion of obs.exclusions ?? []) {
-                const item = document.createElement("li");
-                const source = document.createElement("code");
-                if (exclusion.source === "ignoreSourceCodeByRegex") {
-                    source.textContent = exclusion.source;
-                    const pattern = document.createElement("code");
-                    pattern.textContent = exclusion.pattern;
-                    item.append(source, " · ", pattern);
-                } else {
-                    source.textContent = exclusion.source;
-                    item.append(source, ` · line ${exclusion.line}`, " · ", exclusion.reasonCode ?? "No reason code");
-                    if (exclusion.explanation) item.append(" — ", exclusion.explanation);
-                }
-                exclusions.append(item);
-            }
-            if (!exclusions.childElementCount) {
-                const item = document.createElement("li");
-                item.textContent = "No exclusion details recorded.";
-                exclusions.append(item);
-            }
-            details.append(exclusions);
-        }
-
-        if (obs.tests.length > 0) {
-            const ul = document.createElement("ul");
-            ul.className = "tests";
-            for (const t of obs.tests) {
-                const li = document.createElement("li");
-                li.textContent = t.method + (t.executionTimeSeconds != null ? ` (${t.executionTimeSeconds}s)` : "");
-                ul.appendChild(li);
-            }
-            details.appendChild(ul);
-        }
-
-        if (obs.decisiveProcess?.output) {
-            const output = document.createElement("div");
-            output.className = "output";
-            output.textContent = obs.decisiveProcess.output;
-            details.appendChild(output);
-        }
-
-        wrap.appendChild(details);
-    }
-
-    return wrap;
-}
-
 let toastHideTimer: ReturnType<typeof setTimeout> | undefined;
 function showToast(text: string, kind: SaveStatus): void {
     const toast = document.getElementById("save-toast");
@@ -442,9 +375,8 @@ function renderDetail(rowKey: string | null, selected: Element | null): void {
 
     const header = document.createElement("div");
     header.className = "card mutation-header";
-    const id = document.createElement("div");
-    id.className = "mutation-id mono";
-    id.textContent = `ID: ${mutation.meta.id}`;
+    const id = copyable("Mutation ID", mutation.meta.id, "ID: ");
+    id.classList.add("mutation-id", "mono");
     const h2 = document.createElement("h2");
     h2.textContent = mutatorLabel(rowKey, mutation.meta.mutatorName);
     // An <a> without an href isn't interactive (no click, no hover affordance), so this quietly
@@ -467,11 +399,7 @@ function renderDetail(rowKey: string | null, selected: Element | null): void {
     diffCard.appendChild(renderDiff(mutation.meta.diff));
     detail.appendChild(diffCard);
 
-    const obsCard = document.createElement("div");
-    obsCard.className = "card";
-    obsCard.innerHTML = `<h2>Observations (${mutation.observations.length})</h2>`;
-    obsCard.appendChild(renderObservations(mutation.observations));
-    detail.appendChild(obsCard);
+    detail.appendChild(renderObservations(mutation.observations, state.selection?.sources.get(rowKey)?.key));
 
     detail.appendChild(
         renderReviewForm(mutation, state.reviews.get(rowKey), (record, debounce) =>

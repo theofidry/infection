@@ -58,6 +58,11 @@ Reload the page to pick up additional rounds.
 - Review and Metrics count each mutation once per series. For example, selecting
   **All** test frameworks lists a mutation checked by PHPUnit and PHPStan twice.
   Each entry shows its project and test framework and has its own review.
+- Expand **Run details** in Observations to check the project revision, PHP,
+  Infection and test framework versions, and the results for the whole run.
+  For repeated observations, expand the relevant run first. The Infection
+  command and resolved configuration describe the whole run. The command under
+  **Process output and command line** belongs to the individual mutant.
 - **Compare** shows test framework outcomes side by side in a separate table for
   each project and mutator. Each row represents one mutation ID. Counts group repeated
   outcomes across rounds. Select an outcome to review the mutation for that test framework.
@@ -93,10 +98,15 @@ of the review status.
    The source location in the detail header is a
    `phpstorm://` link that jumps straight to that file and line, if PhpStorm's
    protocol handler is set up on the machine the browser is running on.
-2. Read the diff and the recorded observations (status, selected tests, process
-   output per run), then record a classification,
-   rationale, proposed improvement, and uncertainty. Each option includes a
-   definition.
+2. Read the diff and the outcome in **Observations**. For repeated runs,
+   expand a run to see its details. **Unstable** means the recorded outcomes
+   differ. The duration covers the last process, excluding queue time.
+   **Selected tests** lists the tests Infection selected and their timings
+   from the original run. A mutant run can stop before all selected tests run.
+   **Process output and command line** shows the recorded output as plain text.
+   Use the copy icon beside the mutation ID, run ID or command line to copy the full value.
+   Record a classification, rationale, proposed improvement and uncertainty.
+   Each classification includes a definition.
 3. Select a classification to save the review. Select it again to remove the
    review. Text edits save after a short pause or when you switch mutations
    or views. Wait for "Saved" or "Removed" before closing the page. If a save

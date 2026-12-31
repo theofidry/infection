@@ -140,3 +140,32 @@ export interface ReportEntry {
     rounds?: number;
     error?: string;
 }
+
+export interface EvaluationRun {
+    series: string;
+    runId?: string | null;
+    round?: number;
+    command?: string[];
+    mutations?: number;
+    statuses?: Record<string, number>;
+}
+
+export interface RunDetails {
+    run: EvaluationRun;
+    settings?: {
+        php?: string;
+        infection?: string;
+        extensions?: string[];
+        repetitions?: number;
+        cache?: string;
+        order?: string;
+    };
+    project?: {
+        revision?: string;
+        changes?: string;
+        composerLockBlob?: string;
+        phpunit?: string;
+        phpstan?: string;
+    };
+    configuration?: Record<string, unknown>;
+}

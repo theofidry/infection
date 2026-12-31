@@ -35,6 +35,7 @@ async function load({
     catalog = null as ReportEntry[] | null,
     evaluation = null as Record<string, string | null> | null,
     destinations = [] as string[],
+    runDetails = (_series: string, _runId: string) => new Response(null, { status: 404 }),
     reviews = "{}",
     reportStatus = 200,
     reviewStatus = 200,
@@ -62,6 +63,7 @@ async function load({
         if (url === "/api/evaluation") return Response.json(evaluation ? Object.keys(evaluation) : null);
         const series = request.searchParams.get("series");
         if (series && evaluation) {
+            if (url === "/api/run") return runDetails(series, request.searchParams.get("runId") ?? "");
             if (init) destinations.push(series);
             if (url === "/api/report")
                 return evaluation[series] === null
@@ -192,7 +194,7 @@ test("reports invalid lines while keeping valid observations, diff types, and so
 
     expect(el("warnings").textContent).toContain("Line 1");
     expect(visibleMutationLabels()).toEqual([record.mutation.id]);
-    expect(texts(".mutation-header > *")).toEqual([
+    expect(texts(".mutation-header > *").map((text) => text?.trim())).toEqual([
         `ID: ${record.mutation.id}`,
         "Plus",
         "lib/one/two/foo bar.php:12–12",
@@ -209,9 +211,124 @@ test("reports invalid lines while keeping valid observations, diff types, and so
         "line add",
     ]);
 
-    expect(document.querySelector(".status.bad")?.textContent).toBe("escaped");
+    expect(texts(".obs .outcome")).toEqual(["Detection status: Escaped · 1 run · 31 ms"]);
+    expect(document.querySelector(".obs details")?.textContent).toContain("Times come from the original test run");
     expect(texts(".tests li")).toEqual(["ExampleTest::test_it_adds (0.012s)", "untimed"]);
     expect(document.querySelector(".output")?.textContent).toBe("OK");
+});
+
+test("the header copies the selected mutation ID without the label or series key", async () => {
+    await load({ evaluation: { [unit]: escaped, [trueValue]: other } });
+    const writeText = vi.fn();
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    document.querySelectorAll<HTMLButtonElement>(".mutation-item")[1].click();
+    document.querySelector<HTMLButtonElement>('.mutation-header [aria-label="Copy Mutation ID"]')?.click();
+    expect(writeText.mock.calls).toEqual([["mutation-2"]]);
+    await vi.waitFor(() => expect(texts(".mutation-header [role=status]")).toEqual(["Copied"]));
+});
+
+test("a single observation exposes the original process output and copies the full identifiers", async () => {
+    const record = JSON.parse(sample.split("\n")[0]);
+    record.runId = "6b35945106cc5648716334";
+    record.tests = [];
+    record.detectionStatus = "killed by SA";
+    record.decisiveProcess = {
+        runtimeSeconds: 1.104,
+        commandLine: "'vendor/bin/phpstan' 'source file.php'",
+        output: '{"errors":["<b>failure</b>"]}\nResult cache restored.\n',
+    };
+    await load({ report: JSON.stringify(record) });
+    expect(texts(".obs .outcome")).toEqual(["Detection status: Killed by static analysis · 1 run · 1.10 s"]);
+    expect(texts(".obs h2")).toEqual(["Observations"]);
+    expect(texts(".obs .status.good")).toEqual(["Killed by static analysis"]);
+    expect(texts(".obs summary")).toEqual(["Process output and command line"]);
+    expect(document.querySelectorAll('.copy-field button[type="button"] svg[aria-hidden="true"]')).toHaveLength(3);
+    expect(texts(".obs .copy-field code")).toEqual([record.runId, record.decisiveProcess.commandLine]);
+    expect(texts(".obs .output")).toEqual([record.decisiveProcess.output]);
+    expect(document.querySelector(".obs .output b")).toBeNull();
+
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const [copyRun, copyCommand] = document.querySelectorAll<HTMLButtonElement>(".obs button");
+    expect(copyRun.getAttribute("aria-label")).toBe("Copy Run ID");
+    copyRun.focus();
+    copyRun.click();
+    await vi.waitFor(() => expect(texts(".obs [role=status]")[0]).toBe("Copied"));
+    copyCommand.focus();
+    expect(copyCommand.getAttribute("aria-label")).toBe("Copy Command line");
+    copyCommand.click();
+    expect(writeText.mock.calls).toEqual([[record.runId], [record.decisiveProcess.commandLine]]);
+    await vi.waitFor(() =>
+        expect(texts(".obs [role=status]")).toEqual(["", "Copy failed. Select the text to copy it manually."]),
+    );
+});
+
+test("repeated observations show each outcome and expand independently", async () => {
+    await load();
+    expect(texts(".obs .outcome")).toEqual(["Detection status: Unstable · 2 runs"]);
+    expect(texts(".obs th")).toEqual(["Run", "Detection status", "Duration", "Selected tests"]);
+    expect(texts(".obs tbody tr:not([hidden]) td")).toEqual([
+        "Run 1",
+        "Escaped",
+        "31 ms",
+        "1",
+        "Run 2",
+        "Killed by tests",
+        "29 ms",
+        "1",
+    ]);
+    expect(texts(".obs .status.bad")).toEqual(["Escaped"]);
+    expect(texts(".obs .status.good")).toEqual(["Killed by tests"]);
+    const [first] = document.querySelectorAll<HTMLButtonElement>('.obs button[type="button"][aria-expanded]');
+    expect(first.getAttribute("aria-controls")).toBe("observation-1");
+    expect(el("observation-1").hidden).toBe(true);
+    first.click();
+    expect(first.getAttribute("aria-expanded")).toBe("true");
+    expect(texts(".obs tr:not([hidden]) summary")).toEqual(["Selected tests (1)", "Process output and command line"]);
+    expect(texts(".obs tr:not([hidden]) .output")).toEqual(["OK"]);
+    first.click();
+    expect(texts(".obs tr:not([hidden]) .output")).toEqual([]);
+});
+
+test("matching runs distinguish zero, sub-millisecond and missing process durations", async () => {
+    const report = [0, 0.0004, 0.001, 1, null]
+        .map((runtimeSeconds, index) =>
+            JSON.stringify({
+                runId: `run-${index}`,
+                mutation: { id: "same" },
+                detectionStatus: "skipped",
+                decisiveProcess: runtimeSeconds === null ? null : { runtimeSeconds, commandLine: "", output: "" },
+            }),
+        )
+        .join("\n");
+    await load({ report });
+
+    expect(texts(".obs .outcome")).toEqual(["Detection status: Skipped · 5 runs"]);
+    expect(texts(".obs tbody td:nth-child(3)")).toEqual(["0 ms", "<1 ms", "1 ms", "1.00 s", "—"]);
+    expect(texts("#observation-1 .missing-output")).toEqual(["The report contains no output for this process."]);
+    expect(texts("#observation-5 .missing-output")).toEqual([
+        "No process output. The report contains no evaluation attempt for this run.",
+    ]);
+    expect(texts("#observation-1 .copy-field code")).toEqual(["run-0"]);
+});
+
+test("blank process output is explained without opening the command line", async () => {
+    const record = JSON.parse(sample.split("\n")[0]);
+    record.decisiveProcess.output = " \n\t";
+    await load({ report: JSON.stringify(record) });
+
+    expect(texts(".obs .missing-output")).toEqual(["The report contains no output for this process."]);
+    expect(document.querySelector(".obs details .missing-output, .obs .output")).toBeNull();
+    expect(texts(".obs summary")).toEqual(["Selected tests (1)", "Command line"]);
+    expect(texts(".obs details code")).toEqual([record.decisiveProcess.commandLine]);
+});
+
+test("a mutation without coverage has a neutral status and no process details", async () => {
+    await load({ query: "?q=mutation-3" });
+    expect(texts(".obs .outcome")).toEqual(["Detection status: Not covered · 1 run"]);
+    expect(texts(".obs .missing-output")).toEqual(["No process output. No tests cover this mutation."]);
+    expect(document.querySelector(".obs .good, .obs .bad, .obs details")).toBeNull();
 });
 
 test("Review shows project-relative paths and keeps the original PhpStorm target", async () => {
@@ -584,8 +701,8 @@ test("disputing an automatic classification leaves the original exclusions and r
     expect(el("review-progress-label").textContent).toBe("1 / 4 reviewed");
     expect(el("detail").textContent).toContain("non-actionable — ignored");
     expect(document.querySelector('input[name="classification"]')).toBeNull();
-    expect(document.querySelector(".obs[open] .exclusions b")).toBeNull();
-    expect(texts(".obs[open] .exclusions li")).toEqual([
+    expect(document.querySelector(".obs .exclusions b")).toBeNull();
+    expect(texts(".obs .exclusions li")).toEqual([
         "@infection-ignore-all · line 4 · No reason code — Old explanation",
         "@infection-ignore · line 7 · EQUIVALENT — <b>Always zero</b>",
         "ignoreSourceCodeByRegex · return .*;",
@@ -619,6 +736,9 @@ test("legacy exclusions can be disputed and a saved dispute can be withdrawn", a
     });
     expect(el<HTMLSelectElement>("filter-status").value).toBe("disputed");
     expect(texts(".exclusions li")).toEqual(["No exclusion details recorded."]);
+    expect(texts(".obs .missing-output")).toEqual([
+        "No process output. Infection ignored this mutation before evaluation.",
+    ]);
     expect(el<HTMLTextAreaElement>("review-exclusionDispute").value).toBe("Check");
     vi.useFakeTimers();
     change("review-exclusionDispute", " ");
@@ -646,7 +766,7 @@ test("mixed outcomes expose the exclusion only on the ignored run and require a 
     });
     expect(el("review-progress-label").textContent).toBe("0 / 1 reviewed");
     expect(texts(".obs .exclusions li")).toEqual(["@infection-ignore-all · line 2 · ERROR"]);
-    expect(texts(".obs[open] .status")).toEqual(["ignored"]);
+    expect(texts(".obs button[aria-expanded=true]")).toEqual(["Run 2"]);
     expect(texts(".classification-list .term")).toContain("actionable — tests");
     expect(texts(".classification-list .term")).not.toContain("non-actionable — ignored");
     expect(document.querySelector("#review-exclusionDispute")).toBeNull();
@@ -659,6 +779,73 @@ test("mixed outcomes expose the exclusion only on the ignored run and require a 
 const unit = "brick-money/phpunit/Plus";
 const stan = "brick-money/phpstan/Plus";
 const [escaped, killed, other] = sample.split("\n");
+
+test("Run details load on demand for the selected framework and observation", async () => {
+    const runDetails = vi.fn((series: string, runId: string) =>
+        Response.json({
+            run: { series, runId, round: 2, mutations: 5, statuses: { escaped: 5 }, command: ["bin/infection", "a b"] },
+            settings: {
+                php: "PHP 8.4\nBuild information",
+                infection: "dev-master",
+                repetitions: 3,
+                extensions: ["pcov"],
+                cache: "reuse",
+                order: "reverse",
+            },
+            project: {
+                revision: "abc",
+                changes: " M <b>edit</b>",
+                composerLockBlob: "def",
+                phpstan: "PHPStan 2",
+                phpunit: "PHPUnit 12",
+            },
+            configuration: { timeout: 25 },
+        }),
+    );
+    await load({ evaluation: { [unit]: escaped, [stan]: [escaped, killed].join("\n") }, runDetails });
+    document.querySelectorAll<HTMLButtonElement>(".mutation-item")[1].click();
+    document.querySelectorAll<HTMLButtonElement>(".obs button[aria-expanded]")[1].click();
+    expect(runDetails).not.toHaveBeenCalled();
+    const [toggle] = Array.from(document.querySelectorAll<HTMLElement>("#observation-2 summary")).filter(
+        (s) => s.textContent === "Run details",
+    );
+    toggle.click();
+
+    await vi.waitFor(() =>
+        expect(texts(".run-metadata dd")).toEqual([
+            "brick-money",
+            "abc",
+            " M <b>edit</b>",
+            "def",
+            "PHP 8.4",
+            "dev-master",
+            "PHPStan 2",
+            "Plus",
+            "2 of 3",
+            "reverse",
+            "reuse",
+            "5",
+            "5 escaped",
+        ]),
+    );
+    expect(document.querySelector(".run-metadata b")).toBeNull();
+    expect(texts(".obs details details pre")).toEqual([
+        "pcov",
+        JSON.stringify(["bin/infection", "a b"], null, 2),
+        JSON.stringify({ timeout: 25 }, null, 2),
+    ]);
+    expect(runDetails.mock.calls).toEqual([[stan, "run-2"]]);
+});
+
+test("unknown run details leave the mutation available to review", async () => {
+    await load({ evaluation: { [unit]: escaped } });
+    const summaries = document.querySelectorAll<HTMLElement>(".obs summary");
+    summaries[summaries.length - 1].click();
+    await vi.waitFor(() =>
+        expect(texts(".obs details p")).toEqual(["Run details are unavailable for this observation."]),
+    );
+    expect(visibleMutationLabels()).toEqual(["mutation-1"]);
+});
 
 test("evaluation restores the selected series and limits choices to available combinations", async () => {
     await load({
@@ -800,7 +987,7 @@ test("All projects and test frameworks keep shared IDs, reviews and paths separa
     document.querySelectorAll<HTMLButtonElement>(".mutation-item")[1].click();
     expect(texts(".mutation-header h2")).toEqual(["Plus · brick-money · PHPStan"]);
     expect(texts(".mutation-header .loc")).toEqual(["lib/Example.php:12–12"]);
-    expect(texts(".mutation-header .mutation-id")).toEqual(["ID: mutation-1"]);
+    expect(texts(".mutation-header .mutation-id code")).toEqual(["mutation-1"]);
     document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
     change("review-rationale", "PHPStan only");
     document.querySelectorAll<HTMLButtonElement>(".mutation-item")[2].click();

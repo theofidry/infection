@@ -4,10 +4,15 @@ import { testFrameworkName } from "./evaluation.ts";
 
 export const reportName = new URL(location.href).searchParams.get("report");
 
-export function seriesUrl(resource: "evaluation" | "report" | "reviews", series?: string): string {
+export function seriesUrl(
+    resource: "evaluation" | "report" | "reviews" | "run",
+    series?: string,
+    runId?: string,
+): string {
     if (!reportName) throw new Error("Select a report first");
     const params = new URLSearchParams({ report: reportName });
     if (series) params.set("series", series);
+    if (runId) params.set("runId", runId);
     return `/api/${resource}?${params}`;
 }
 

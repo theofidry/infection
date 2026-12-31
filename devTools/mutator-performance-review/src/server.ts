@@ -2,7 +2,7 @@ import { mkdir, readdir, stat, readFile, rename, writeFile } from "node:fs/promi
 import { dirname, resolve } from "node:path";
 import { Hono } from "hono";
 import { parseJsonl } from "./shared/parse.ts";
-import type { ReportEntry, ReviewRecord } from "./shared/types.ts";
+import type { EvaluationRun, ReportEntry, ReviewRecord, RunDetails } from "./shared/types.ts";
 
 type Reviews = Record<string, ReviewRecord>;
 
@@ -36,18 +36,39 @@ interface Paths {
     reviewsPath: string;
 }
 
-async function evaluationSummary(directory: string) {
+async function readRuns(directory: string) {
     const manifest = await readFile(resolve(directory, "runs.jsonl"), "utf8");
-    const { records, errors } = parseJsonl<{ series?: unknown; round?: number }>(manifest);
-    const series = new Set<string>();
+    const { records, errors } = parseJsonl<EvaluationRun>(manifest);
     for (const { series: key } of records) {
         if (typeof key !== "string" || !/^[\w-]+\/[\w-]+\/[\w-]+$/.test(key)) {
             throw new SyntaxError("Expected project/testFramework/mutator in runs.jsonl");
         }
-        series.add(key);
     }
     if (errors.length) throw new SyntaxError(errors[0]);
-    return { series: [...series], rounds: new Set(records.map((record) => record.round)).size };
+    return records;
+}
+
+function seriesKeys(runs: EvaluationRun[]): string[] {
+    return [...new Set(runs.map((run) => run.series))];
+}
+
+async function readMetadata<T>(path: string): Promise<T | undefined> {
+    try {
+        return JSON.parse(await readFile(path, "utf8"));
+    } catch (error) {
+        if (isMissing(error) || error instanceof SyntaxError) return undefined;
+        throw error;
+    }
+}
+
+async function runDetails(directory: string, run: EvaluationRun): Promise<RunDetails> {
+    const [projectName] = run.series.split("/");
+    const [settings, project, configuration] = await Promise.all([
+        readMetadata<RunDetails["settings"]>(resolve(directory, "settings.json")),
+        readMetadata<RunDetails["project"]>(resolve(directory, `${projectName}.json`)),
+        readMetadata<RunDetails["configuration"]>(resolve(directory, run.series, "infection.json")),
+    ]);
+    return { run, settings, project, configuration };
 }
 
 async function entries(directory: string) {
@@ -67,7 +88,9 @@ async function listReports(directory: string): Promise<ReportEntry[]> {
         } else if (entry.isDirectory()) {
             try {
                 const modified = (await stat(resolve(path, "runs.jsonl"))).mtimeMs;
-                reports.push({ name, modified, ...(await evaluationSummary(path)) });
+                const runs = await readRuns(path);
+                const rounds = new Set(runs.map((run) => run.round)).size;
+                reports.push({ name, modified, series: seriesKeys(runs), rounds });
             } catch (error) {
                 if (isMissing(error)) continue;
                 if (!(error instanceof SyntaxError)) throw error;
@@ -101,17 +124,23 @@ export function createApp(source: string | Paths | { evaluationPath: string }) {
             c.set("paths", report);
         } else {
             const { evaluationPath } = report;
-            let series: string[];
+            let runs: EvaluationRun[];
             try {
-                series = (await evaluationSummary(evaluationPath)).series;
+                runs = await readRuns(evaluationPath);
             } catch (error) {
                 if (isMissing(error)) return c.text("Evaluation manifest runs.jsonl not found", 404);
                 if (error instanceof SyntaxError) return c.text(`Invalid evaluation manifest: ${error.message}`, 500);
                 throw error;
             }
-            if (c.req.path === "/api/evaluation") return c.json(series);
+            if (c.req.path === "/api/evaluation") return c.json(seriesKeys(runs));
             const key = c.req.query("series");
-            if (!key || !series.includes(key)) return c.text("Unknown evaluation series", 404);
+            if (!key || !runs.some((run) => run.series === key)) return c.text("Unknown evaluation series", 404);
+            if (c.req.path === "/api/run" && c.req.method === "GET") {
+                const id = c.req.query("runId");
+                const run = runs.find((run) => run.series === key && run.runId === id);
+                if (!id || !run) return c.text("Unknown evaluation run", 404);
+                return c.json(await runDetails(evaluationPath, run));
+            }
             c.set("paths", {
                 reportPath: resolve(evaluationPath, key, "observations.jsonl"),
                 reviewsPath: resolve(evaluationPath, key, "reviews.json"),

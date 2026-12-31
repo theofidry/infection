@@ -152,36 +152,124 @@ pre.diff .hunk {
 }
 
 .obs {
-    border: var(--border-default);
-    border-radius: var(--radius-panel);
-    padding: var(--space-4) var(--space-5);
-    margin-block-end: var(--space-4);
     font-size: var(--font-size-compact);
+    overflow-wrap: anywhere;
+}
+.obs .outcome {
+    font-size: var(--font-size-body);
+    font-variant-numeric: tabular-nums;
+}
+.obs .outcome strong {
+    color: var(--warn);
+}
+.obs .status {
+    font-weight: var(--weight-semibold);
+}
+.obs .status.bad {
+    color: var(--danger);
+}
+.obs .status.good {
+    color: var(--success-text);
+}
+.obs table {
+    width: 100%;
+    margin-block-start: var(--space-5);
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+.obs :is(th, td) {
+    padding: var(--space-4);
+    text-align: start;
+    border-block-end: var(--border-default);
+}
+.obs th {
+    font-size: var(--font-size-caption);
+    color: var(--text-muted);
+}
+.obs button,
+.copy-field button {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}
+.copy-field {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    gap: var(--space-3);
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+    margin-block: var(--space-3);
+}
+.copy-field button {
+    display: grid;
+    place-items: center;
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+}
+.copy-field button:hover {
+    background: var(--bg-sunken);
+}
+.copy-field [role="status"] {
+    overflow-wrap: normal;
+    white-space: normal;
+}
+.copy-field code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: all;
+}
+.obs button:hover {
+    text-decoration: underline;
+}
+.obs button[aria-expanded]::before {
+    content: "▸ ";
+}
+.obs button[aria-expanded="true"]::before {
+    content: "▾ ";
+}
+.obs details {
+    border-block-start: var(--border-default);
+    color: var(--text-muted);
+    padding-block-start: var(--space-4);
+    margin-block-start: var(--space-4);
 }
 .obs summary {
     cursor: pointer;
-}
-.obs summary .run {
-    margin-inline-end: var(--space-5);
-    color: var(--text-muted);
-}
-.obs summary .status {
+    color: var(--text);
     font-weight: var(--weight-semibold);
 }
-.obs summary .status.bad {
-    color: var(--danger);
+.obs details[open] summary {
+    margin-block-end: var(--space-4);
 }
-.obs summary .status.good {
-    color: var(--success-text);
+.run-metadata {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-3) var(--space-8);
+    margin-block: var(--space-5);
+}
+.run-metadata dd {
+    margin: 0;
+    color: var(--text);
+    white-space: pre-wrap;
 }
 .obs .tests {
     margin: var(--space-4) 0 0;
     padding-inline-start: var(--space-9);
+    max-height: 15rem;
+    overflow: auto;
+}
+.obs .missing-output {
+    margin: var(--space-4) 0 0;
     color: var(--text-muted);
 }
 .obs .output {
-    margin-block-start: var(--space-4);
+    margin: 0 0 var(--space-4);
     background: var(--bg-sunken);
+    color: var(--text);
     border-radius: var(--radius-control);
     padding: var(--space-4) var(--space-5);
     max-height: 15rem;

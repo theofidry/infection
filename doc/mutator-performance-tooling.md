@@ -147,7 +147,9 @@ Selecting an evaluation loads all series listed in its `runs.jsonl`. Compare ali
 outcomes by mutation ID within a project and mutator. Each series stores its own `reviews.json`.
 
 - **Client computes, server persists.** Vite serves the browser application. Hono handles
-  `GET /api/reports`, `GET /api/evaluation`, `GET /api/report` and `GET` and `POST /api/reviews` on Node.js. The browser parses the report,
+  `GET /api/reports`, `GET /api/evaluation`, `GET /api/report`, `GET /api/run` and `GET` and `POST /api/reviews` on Node.js.
+  Opening **Run details** requests the matching series and run ID from `runs.jsonl`, together with the
+  evaluation settings, project metadata and resolved configuration. The browser parses the report,
   indexes mutations and computes metrics using the TypeScript modules in `src/shared/`.
   Vitest covers these modules and the API routes.
 - **Reviews are a JSON object, not a JSONL log — unlike the report.** The report is append-only because a repeated

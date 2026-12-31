@@ -215,6 +215,34 @@ test("evaluation lists series once and isolates reports and reviews across test 
     }
 });
 
+test("run details match the series and run ID and include the recorded environment", async () => {
+    app = createApp({ evaluationPath: dir });
+    const series = "infection/phpstan/Plus";
+    const run = { series, round: 2, runId: "shared", command: ["bin/infection", "--threads=1"] };
+    const settings = { php: "PHP 8.4", repetitions: 2 };
+    const project = { revision: "abc", phpstan: "PHPStan 2" };
+    const configuration = { timeout: 25 };
+    const runs = [{ ...run, series: "other/phpunit/Plus" }, { ...run, round: 1, runId: "first" }, run];
+    await mkdir(join(dir, series), { recursive: true });
+    await writeFile(join(dir, "runs.jsonl"), runs.map((entry) => JSON.stringify(entry)).join("\n"));
+    await writeFile(join(dir, "settings.json"), JSON.stringify(settings));
+    await writeFile(join(dir, "infection.json"), JSON.stringify(project));
+    await writeFile(join(dir, series, "infection.json"), JSON.stringify(configuration));
+
+    const url = `/api/run?series=${series}&runId=shared`;
+    assert.deepEqual(await (await app.request(url)).json(), { run, settings, project, configuration });
+    for (const query of [
+        `series=${series}`,
+        "series=other/phpunit/Plus&runId=first",
+        "series=../phpunit/Plus&runId=shared",
+    ]) {
+        assert.equal((await app.request(`/api/run?${query}`)).status, 404);
+    }
+    await writeFile(join(dir, "settings.json"), "{");
+    await rm(join(dir, series, "infection.json"));
+    assert.deepEqual(await (await app.request(url)).json(), { run, project });
+});
+
 test("evaluation rejects missing, malformed and unsafe manifests", async () => {
     app = createApp({ evaluationPath: dir });
     assert.equal((await app.request("/api/evaluation")).status, 404);
