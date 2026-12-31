@@ -71,6 +71,7 @@ $finder = Finder::create()
         'tests/benchmark/Tracing/sources',
         'tests/benchmark/Tracing/benchmark-source',
         'tests/e2e',
+        'tests/mutator-evaluation/corpus/brick-money/project',
         'tests/phpunit/Architecture/PHPat/Selector/HasInheritDoc/Fixtures',
         'tests/phpunit/Fixtures',
         'var',

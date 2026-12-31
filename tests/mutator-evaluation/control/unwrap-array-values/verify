@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+# shellcheck source=../verification.sh
+source ../verification.sh
+
+readonly EXPECTED_KILLS=4
+readonly SHARED_KILLS=2
+readonly IGNORED_MUTATIONS=1
+
+verify_phpunit "$EXPECTED_KILLS" "$SHARED_KILLS" "$IGNORED_MUTATIONS"
+verify_phpstan return.type

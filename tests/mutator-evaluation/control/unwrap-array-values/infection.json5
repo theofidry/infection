@@ -1,0 +1,17 @@
+{
+    "$schema": "../../../../resources/schema.json",
+    "source": {
+        "directories": ["src", "phpunit-only"]
+    },
+    "phpUnit": {
+        "customPath": "../../../../vendor/bin/phpunit"
+    },
+    "mutators": {
+        "UnwrapArrayValues": true
+    },
+    "logs": {
+        "mutatorPerformance": "../../../../var/mutator-evaluation/control/phpunit/unwrap-array-values.jsonl"
+    },
+    "timeout": 10,
+    "minMsi": 100
+}

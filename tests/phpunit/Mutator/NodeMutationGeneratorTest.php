@@ -41,6 +41,7 @@ use Infection\Mutator\Mutator;
 use Infection\Mutator\NodeMutationGenerator;
 use Infection\Mutator\Removal\ArrayItemRemoval;
 use Infection\Mutator\Removal\ArrayItemRemovalConfig;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\PhpParser\Visitor\ExcludeIgnoredMutatorsVisitor;
 use Infection\PhpParser\Visitor\LabelNodesAsEligibleVisitor;
 use Infection\PhpParser\Visitor\MutationCollectorVisitor;
@@ -57,6 +58,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use function Pipeline\take;
 use Psr\Log\NullLogger;
+use function str_replace;
 use Symfony\Component\Console\Output\NullOutput;
 
 #[CoversClass(NodeMutationGenerator::class)]
@@ -98,18 +100,20 @@ final class NodeMutationGeneratorTest extends VisitorTestCase
     }
 
     /**
-     * @param list<array{mutator: string, index: int, code: string}> $expectedMutations
+     * @param list<array{mutator: string, index: int, code: string, annotations?: list<IgnoreAnnotation>}> $expectedMutations
      */
     #[DataProvider('mutationProvider')]
     public function test_it_generates_mutations(
         string $code,
         array $expectedMutations,
+        bool $withIgnored = false,
     ): void {
         $container = SingletonContainer::getContainer()
             ->withValues(
                 logger: new NullLogger(),
                 output: new NullOutput(),
                 mutatorsInput: 'ArrayItemRemoval,FalseValue,TrueValue',
+                withIgnored: $withIgnored,
             )
             ->cloneWithService(
                 SourceLineMatcher::class,
@@ -164,6 +168,7 @@ final class NodeMutationGeneratorTest extends VisitorTestCase
             ;
 
             $this->assertEquals($expectedMutation, $mutation);
+            $this->assertEquals($expected['annotations'] ?? [], $mutation->ignoreAnnotations);
             $this->assertSame($expected['mutator'], $mutation->getMutatorName());
             $this->assertSame($expected['code'], $codeFactory->createCode($mutation));
         }
@@ -171,6 +176,49 @@ final class NodeMutationGeneratorTest extends VisitorTestCase
 
     public static function mutationProvider(): iterable
     {
+        $code = <<<'PHP'
+            <?php
+
+            class Example {
+                /** @infection-ignore-all [TIMEOUT] */
+                public function value(): bool {
+                    // @infection-ignore FalseValue, Plus (Explanation.)
+                    // @infection-ignore TrueValue
+                    return false;
+                }
+            }
+            PHP;
+
+        yield 'overlapping annotations' => [
+            $code,
+            [
+                [
+                    'mutator' => 'FalseValue',
+                    'index' => 0,
+                    'code' => str_replace('return false;', 'return true;', $code),
+                    'annotations' => [
+                        new IgnoreAnnotation(null, 4, 'TIMEOUT', null),
+                        new IgnoreAnnotation(['FalseValue', 'Plus'], 6, null, 'Explanation.'),
+                    ],
+                ],
+            ],
+            true,
+        ];
+
+        yield 'default suppression with inline metadata' => [
+            <<<'PHP'
+                <?php
+
+                class Example {
+                    // @infection-ignore FalseValue [EQUIVALENT] (Reason.)
+                    public function value(): bool {
+                        return false;
+                    }
+                }
+                PHP,
+            [],
+        ];
+
         yield 'without annotations' => [
             <<<'PHP'
                 <?php

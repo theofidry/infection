@@ -1,0 +1,357 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+readonly BRICK_MONEY=brick-money
+readonly INFECTION=infection
+readonly PHPUNIT=phpunit
+readonly PHPSTAN=phpstan
+readonly REPORTS_DIR=devTools/mutator-performance-review/var/reports
+
+readonly -a PROJECTS=("$BRICK_MONEY" "$INFECTION")
+readonly -a TEST_FRAMEWORKS=("$PHPUNIT" "$PHPSTAN")
+readonly -a REQUIRED_EXTENSIONS=(intl pdo_sqlite)
+readonly -a ALLOWED_MUTATORS=(UnwrapArrayValues MatchArmRemoval)
+
+# Print the command's purpose, arguments and defaults.
+usage() {
+    cat <<EOF
+Usage: run-evaluation [--mutator NAME[,NAME...]] [--report-dir DIR] [ROUNDS]
+
+Evaluate mutations in Brick Money and Infection with PHPUnit and PHPStan.
+Verify each selected mutator's control once before starting the evaluation.
+Each round runs both test frameworks on both projects for each selected mutator.
+With no arguments, show this help. Use run-evaluation 1 to run one full round.
+
+  ROUNDS            Positive number of rounds (default: 1).
+  --mutator LIST    Comma-separated mutator names (default: all).
+                    Allowed values: ${ALLOWED_MUTATORS[*]}
+  --report-dir DIR  Write to DIR (absolute or relative to the current directory).
+                    Reruns replace evaluation results and keep manual reviews.
+                    Default: a new directory under $REPORTS_DIR/.
+  -h, --help        Show this help and exit.
+EOF
+}
+
+# Exit with a command-line error. $1 is the diagnostic to display.
+usage_error() {
+    echo "$1" >&2
+    echo "Run $0 --help for usage." >&2
+
+    exit 2
+}
+
+# Check whether $1 is an allowed mutator name.
+is_allowed_mutator() {
+    local mutator
+
+    for mutator in "${ALLOWED_MUTATORS[@]}"; do
+        if [[ $mutator == "$1" ]]; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+# Clear the observations, configuration and numbered round files in series directory $1.
+clean_series() (
+    local file
+
+    cd "$1"
+    shopt -s nullglob
+
+    rm -f infection.json observations.jsonl
+
+    for file in *.json *.log; do
+        if [[ $file =~ ^[0-9]+\.(json|log)$ ]]; then
+            rm -f "$file"
+        fi
+    done
+)
+
+# Remove generated files from a previous evaluation in $1, keeping reviews and unrelated files.
+clean_report() (
+    local subject test_framework mutator dir
+
+    cd "$1"
+    shopt -s nullglob
+
+    local entries=(*)
+
+    if (( ${#entries[@]} == 0 )); then
+        return
+    fi
+
+    if [[ ! -f settings.json || -L settings.json ]] ||
+        ! jq -e '.repetitions > 0 and (.extensions | type == "array") and has("infection")' settings.json >/dev/null 2>&1 ||
+        [[ -n $(find . -type l -print -quit) ]]; then
+        usage_error "Expected an empty directory or an evaluation directory without symbolic links: $1"
+    fi
+
+    rm -f runs.jsonl
+
+    for subject in "${PROJECTS[@]}"; do
+        for test_framework in "${TEST_FRAMEWORKS[@]}"; do
+            for mutator in "${ALLOWED_MUTATORS[@]}"; do
+                dir=$subject/$test_framework/$mutator
+
+                [[ -d $dir ]] || continue
+
+                clean_series "$dir"
+                rmdir "$dir" 2>/dev/null || true
+            done
+
+            rmdir "$subject/$test_framework" 2>/dev/null || true
+        done
+
+        rmdir "$subject" 2>/dev/null || true
+    done
+)
+
+repetitions=
+report_dir=
+mutator_list=
+
+if (( $# == 0 )); then
+    set -- --help
+fi
+
+while (( $# )); do
+    case $1 in
+        -h|--help)
+            usage
+
+            exit 0
+            ;;
+        --mutator|--report-dir)
+            [[ $# -ge 2 && $2 != -* ]] || usage_error "$1 requires a value."
+
+            set -- "$1=$2" "${@:3}"
+
+            continue
+            ;;
+        --mutator=*)
+            [[ -z $mutator_list ]] || usage_error "Specify --mutator only once."
+
+            mutator_list=${1#*=}
+
+            [[ $mutator_list =~ ^[^,[:space:]]+(,[^,[:space:]]+)*$ ]] ||
+                usage_error "--mutator requires comma-separated names without spaces."
+            ;;
+        --report-dir=*)
+            [[ -z $report_dir ]] || usage_error "Specify --report-dir only once."
+
+            report_dir=${1#*=}
+
+            [[ -n $report_dir ]] || usage_error "--report-dir requires a directory."
+            ;;
+        -*)
+            usage_error "Unknown option: $1"
+            ;;
+        *)
+            [[ -z $repetitions && $1 =~ ^[1-9][0-9]*$ ]] || usage_error "Expected a single positive round count."
+
+            repetitions=$1
+            ;;
+    esac
+
+    shift
+done
+
+mutators=("${ALLOWED_MUTATORS[@]}")
+
+if [[ -n $mutator_list ]]; then
+    IFS=, read -r -a mutators <<< "$mutator_list"
+
+    seen=,
+
+    for mutator in "${mutators[@]}"; do
+        is_allowed_mutator "$mutator" || usage_error "Unknown mutator '$mutator'. Expected one of ${ALLOWED_MUTATORS[*]}."
+        [[ $seen != *",$mutator,"* ]] || usage_error "Duplicate mutator '$mutator'."
+
+        seen+="$mutator,"
+    done
+fi
+
+repetitions=${repetitions:-1}
+
+if [[ -n $report_dir && $report_dir != /* ]]; then
+    report_dir=$PWD/$report_dir
+fi
+
+cd "$(dirname "$0")"
+
+study=$PWD
+root=$(cd ../.. && pwd)
+money=$study/corpus/$BRICK_MONEY/project
+base=$root/$REPORTS_DIR
+
+cmp "$study/corpus/$BRICK_MONEY/composer.lock" "$money/composer.lock"
+
+extensions=$(php -m)
+
+for extension in "${REQUIRED_EXTENSIONS[@]}"; do
+    if ! grep -Fxq "$extension" <<< "$extensions"; then
+        echo "Brick Money requires the $extension PHP extension. Enable it for the PHP CLI and retry." >&2
+
+        exit 1
+    fi
+done
+
+for project in "$money" "$root"; do
+    for tool in "${TEST_FRAMEWORKS[@]}"; do
+        if [[ ! -x "$project/vendor/bin/$tool" ]]; then
+            echo "Missing $project/vendor/bin/$tool. Prepare both projects as described in $study/README.md." >&2
+
+            exit 1
+        fi
+    done
+done
+
+for mutator in "${mutators[@]}"; do
+    control=$(printf '%s\n' "$mutator" | sed -E 's/([a-z0-9])([A-Z])/\1-\2/g' | tr '[:upper:]' '[:lower:]')
+
+    echo "Verifying $mutator control"
+    "$study/control/$control/verify"
+done
+
+if [[ -n $report_dir ]]; then
+    mkdir -p "$report_dir"
+
+    output=$(cd "$report_dir" && pwd -P)
+else
+    mkdir -p "$base"
+
+    output=$(mktemp -d "$base/evaluation-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
+fi
+
+if ! mkdir "$output/.run-evaluation.lock"; then
+    usage_error "Cannot lock $output. Check whether another evaluation is running."
+fi
+
+trap 'rmdir "$output/.run-evaluation.lock"' EXIT
+
+clean_report "$output"
+
+echo "Evaluation report: $output"
+
+# Print the project's revision, working tree changes, lock file hash and test framework versions as JSON.
+# $1 is the absolute path to the project root.
+describe_project() (
+    cd "$1"
+
+    revision=$(git rev-parse HEAD)
+    changes=$(git status --porcelain)
+    lock=$(git hash-object composer.lock)
+    phpunit=$("vendor/bin/$PHPUNIT" --version)
+    phpstan=$("vendor/bin/$PHPSTAN" --version)
+
+    jq -n --arg revision "$revision" --arg changes "$changes" --arg lock "$lock" \
+        --arg phpunit "$phpunit" --arg phpstan "$phpstan" \
+        '{revision: $revision, changes: $changes, composerLockBlob: $lock, phpunit: $phpunit, phpstan: $phpstan}'
+)
+
+describe_project "$root" > "$output/$INFECTION.json"
+describe_project "$money" > "$output/$BRICK_MONEY.json"
+
+jq -n --argjson repetitions "$repetitions" --arg php "$(php --version)" --arg extensions "$extensions" \
+    --arg infection "$("$root/bin/infection" --version)" \
+    '{repetitions: $repetitions, php: $php, extensions: ($extensions | split("\n")), infection: $infection,
+      cache: "reuse existing caches", order: "reverse on even repetitions"}' > "$output/settings.json"
+
+# Run one round of a series, validate the new observations and append a summary to runs.jsonl.
+# $1 is the round number, starting at 1.
+# $2 is the project name.
+# $3 is the test framework.
+# $4 is the mutator name.
+run_series() (
+    local round=$1 subject=$2 test_framework=$3 mutator=$4
+    local series=$subject/$test_framework/$mutator
+    local dir=$output/$series
+    local template=$study/corpus/$subject
+    local report=$dir/observations.jsonl
+    local log=$dir/$round.log summary=$dir/$round.json
+    local offset
+    local args=(--threads=1 --with-ignored --no-progress --no-interaction "--mutators=$mutator")
+
+    if [[ $subject == "$BRICK_MONEY" ]]; then
+        cd "$money"
+    else
+        cd "$root"
+    fi
+
+    if [[ $test_framework == "$PHPSTAN" ]]; then
+        args+=(--static-analysis-only "--static-analysis-tool=$PHPSTAN")
+    else
+        args+=(--with-uncovered)
+    fi
+
+    echo "Round $round/$repetitions  $series"
+
+    if (( round == 1 )); then
+        mkdir -p "$dir"
+
+        # Resolve paths against the original configuration before moving it into the series directory.
+        jq --arg base "$template/" '
+            del(.["$schema"]) |
+            .source.directories |= map($base + .) |
+            .phpUnit.configDir |= $base + . |
+            .phpStan.configDir |= $base + . |
+            .logs.mutatorPerformance = "observations.jsonl"
+        ' "$template/infection.json5" > "$dir/infection.json"
+    fi
+
+    touch "$report"
+
+    offset=$(wc -l < "$report")
+    local command=("$root/bin/infection" -c "$dir/infection.json" "--logger-summary-json=$summary" "${args[@]}")
+
+    if ! "${command[@]}" > "$log" 2>&1; then
+        tail -40 "$log" >&2
+        echo "Run failed. See $log" >&2
+
+        exit 1
+    fi
+
+    tail -n "+$((offset + 1))" "$report" | jq -ecs --slurpfile summary "$summary" \
+        --arg series "$series" --argjson round "$round" --arg testFramework "$test_framework" --arg mutator "$mutator" \
+        --arg phpunit "$PHPUNIT" --arg phpstan "$PHPSTAN" \
+        --args '
+        if length != $summary[0].stats.totalMutantsCount
+            or (map(.mutation.id) | unique | length) != length
+            or (map(.runId) | unique | length) > 1
+            or any(.[];
+                (.runId | type != "string" or length == 0)
+                or (.mutation.id | type != "string" or length == 0)
+                or .mutation.mutatorName != $mutator
+                or ($testFramework == $phpstan and (.tests != [] or .detectionStatus == "killed by tests"))
+                or ($testFramework == $phpunit and .detectionStatus == "killed by SA"))
+        then error("Invalid observations for " + $series)
+        else {series: $series, round: $round, runId: .[0].runId, command: $ARGS.positional,
+              mutations: length,
+              statuses: (group_by(.detectionStatus) | map({key: .[0].detectionStatus, value: length}) | from_entries)}
+        end' -- "${command[@]}" | tee -a "$output/runs.jsonl" | jq -r '"  \(.mutations) mutations  \(.statuses)"'
+)
+
+matrix=()
+
+for subject in "${PROJECTS[@]}"; do
+    for mutator in "${mutators[@]}"; do
+        for test_framework in "${TEST_FRAMEWORKS[@]}"; do
+            matrix+=("$subject/$test_framework/$mutator")
+        done
+    done
+done
+
+for ((round = 1; round <= repetitions; round++)); do
+    for index in "${!matrix[@]}"; do
+        if (( round % 2 == 0 )); then
+            index=$((${#matrix[@]} - 1 - index))
+        fi
+
+        IFS=/ read -r subject test_framework mutator <<< "${matrix[index]}"
+
+        run_series "$round" "$subject" "$test_framework" "$mutator"
+    done
+done

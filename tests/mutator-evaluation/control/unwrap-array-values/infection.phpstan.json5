@@ -1,0 +1,18 @@
+{
+    "$schema": "../../../../resources/schema.json",
+    "source": {
+        "directories": ["src"]
+    },
+    "staticAnalysisTool": "phpstan",
+    "phpStan": {
+        "customPath": "../../../../vendor/bin/phpstan"
+    },
+    "mutators": {
+        "UnwrapArrayValues": true
+    },
+    "logs": {
+        "mutatorPerformance": "../../../../var/mutator-evaluation/control/phpstan/unwrap-array-values.jsonl"
+    },
+    "timeout": 10,
+    "minMsi": 100
+}

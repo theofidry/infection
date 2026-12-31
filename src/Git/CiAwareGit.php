@@ -147,7 +147,7 @@ final readonly class CiAwareGit implements Git
                     'Could not determine the GitHub comparison base from "%s". Falling back to the default Git base.',
                     $eventPath,
                 ),
-                // @infection-ignore ArrayItemRemoval
+                // @infection-ignore ArrayItemRemoval [IRRELEVANT] (The exception only adds diagnostic context to the warning.)
                 ['exception' => $exception],
             );
 
@@ -167,9 +167,7 @@ final readonly class CiAwareGit implements Git
         // Merge groups record the target snapshot for the combined queue changes.
         // https://docs.github.com/en/webhooks/webhook-events-and-payloads#merge_group
         //
-        // GitHub sends either a pull_request or a merge_group payload, so
-        // reversing their lookup order cannot change the selected base.
-        // @infection-ignore Coalesce
+        // @infection-ignore Coalesce [EQUIVALENT] (GitHub sends either a pull_request or a merge_group payload, so lookup order does not matter.)
         return self::findNonEmptyString(
             $event->pull_request->base->sha
             ?? $event->merge_group->base_sha

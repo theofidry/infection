@@ -152,6 +152,8 @@ final readonly class ConfigurationFactory
         ?string $projectDirectory,
         ?string $staticAnalysisTool,
         array $mutantIds,
+        bool $withIgnored = false,
+        bool $staticAnalysisOnly = false,
     ): Configuration {
         $configDir = dirname($schema->pathname);
 
@@ -236,6 +238,8 @@ final readonly class ConfigurationFactory
                 $configDir,
                 $namespacedTmpDir,
             ),
+            withIgnored: $withIgnored,
+            staticAnalysisOnly: $staticAnalysisOnly,
         );
     }
 
@@ -525,7 +529,7 @@ final readonly class ConfigurationFactory
             $logs->setJsonLogFilePath($jsonLogFilePath);
         }
 
-        return new Logs(
+        $logConfig = new Logs(
             self::pathToAbsolute($logs->getTextLogFilePath(), $configDir),
             self::pathToAbsolute($logs->getHtmlLogFilePath(), $configDir),
             self::pathToAbsolute($logs->getSummaryLogFilePath(), $configDir),
@@ -541,6 +545,12 @@ final readonly class ConfigurationFactory
                 $configDir,
             ),
         );
+
+        $logConfig->setMutatorPerformanceFilePath(
+            self::pathToAbsolute($logs->getMutatorPerformanceFilePath(), $configDir),
+        );
+
+        return $logConfig;
     }
 
     private function detectCiGithubActions(): bool

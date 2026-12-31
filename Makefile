@@ -181,6 +181,11 @@ zizmor:			## Runs zizmor
 zizmor:
 	$(DOCKER_RUN) zizmor
 
+.PHONY: mutator-performance-review
+mutator-performance-review:	## Starts the mutator performance review app on port 8000
+mutator-performance-review:
+	docker compose up --build mutator-performance-review
+
 .PHONY: profile
 profile: 	 	## Runs Blackfire
 profile:

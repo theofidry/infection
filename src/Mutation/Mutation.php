@@ -38,6 +38,7 @@ namespace Infection\Mutation;
 use function implode;
 use Infection\AbstractTestFramework\Coverage\TestLocation;
 use Infection\Mutator\MutatorResolver;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\PhpParser\MutatedNode;
 use Infection\TestFramework\Tracing\TestTotalTimeCalculator;
 use function md5;
@@ -70,6 +71,7 @@ class Mutation
      * @param array<string, string|int|float> $attributes
      * @param TestLocation[] $tests
      * @param Token[] $originalFileTokens
+     * @param list<IgnoreAnnotation> $ignoreAnnotations
      */
     public function __construct(
         private readonly string $originalFilePath,
@@ -83,6 +85,7 @@ class Mutation
         private readonly array $tests,
         private readonly array $originalFileTokens,
         private readonly string $originalFileContent,
+        public readonly array $ignoreAnnotations = [],
     ) {
         Assert::true(MutatorResolver::isValidMutator($mutatorClass), sprintf('Unknown mutator "%s"', $mutatorClass));
 

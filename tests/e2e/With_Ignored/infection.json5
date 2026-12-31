@@ -1,0 +1,12 @@
+{
+    "$schema": "../../../resources/schema.json",
+    "threads": 1,
+    "tmpDir": "var/tmp",
+    "source": {"directories": ["src"]},
+    "phpUnit": {"customPath": "../../../vendor/bin/phpunit"},
+    "mutators": {
+        "FalseValue": {"ignoreSourceCodeByRegex": ["return false;", "return .*;"]},
+        "TrueValue": true
+    },
+    "logs": {"mutatorPerformance": "var/observations.jsonl"}
+}

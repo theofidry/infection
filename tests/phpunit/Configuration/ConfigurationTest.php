@@ -39,10 +39,46 @@ use Infection\Configuration\Configuration;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Webmozart\Assert\InvalidArgumentException;
 
 #[CoversClass(Configuration::class)]
 final class ConfigurationTest extends TestCase
 {
+    public function test_standalone_analysis_requires_a_tool(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "--static-analysis-only" option requires "--static-analysis-tool" or "staticAnalysisTool" in the configuration.');
+
+        ConfigurationBuilder::withMinimalTestData()
+            ->withStaticAnalysisOnly(true)
+            ->build()
+        ;
+    }
+
+    #[DataProvider('coverageOptionsProvider')]
+    public function test_coverage_filtering(bool $standalone, bool $withUncovered, bool $onlyCovered): void
+    {
+        $configuration = ConfigurationBuilder::withMinimalTestData()
+            ->withStaticAnalysisTool('phpstan')
+            ->withStaticAnalysisOnly($standalone)
+            ->withUncovered($withUncovered)
+            ->build()
+        ;
+
+        $this->assertSame($onlyCovered, $configuration->mutateOnlyCoveredCode());
+    }
+
+    public static function coverageOptionsProvider(): iterable
+    {
+        yield 'combined' => [false, false, true];
+
+        yield 'combined with uncovered' => [false, true, false];
+
+        yield 'standalone' => [true, false, false];
+
+        yield 'standalone with uncovered' => [true, true, false];
+    }
+
     /**
      * @param string[] $expected
      */

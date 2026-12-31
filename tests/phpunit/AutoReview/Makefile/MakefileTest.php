@@ -274,6 +274,7 @@ final class MakefileTest extends BaseMakefileTestCase
             [33mphpstan-baseline:[0m	 Regenerates the PHPStan baseline
             [33mmago-baseline:[0m		 Regenerates the Mago baseline
             [33mzizmor:[0m			 Runs zizmor
+            [33mmutator-performance-review:[0m	 Starts the mutator performance review app on port 8000
             [33mprofile:[0m 	 	 Runs Blackfire
             [33mautoreview:[0m 	 	 Runs various checks (static analysis & AutoReview test suite)
             [33mautoreview-docker:[0m	 Runs various checks in docker (static analysis & AutoReview test suite)

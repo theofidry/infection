@@ -81,6 +81,7 @@ readonly class NodeTraverserFactory
         private MutationGenerationDiagnosticLogger $diagnosticLogger,
         private array $knownMutatorNames,
         array $sourceSymbolSelectors,
+        private bool $withIgnored = false,
     ) {
         $this->sourceSymbolMatcher = new SourceSymbolMatcher($sourceSymbolSelectors);
     }
@@ -97,12 +98,13 @@ readonly class NodeTraverserFactory
             : null;
 
         $visitors = [
-            ...self::createSourceSymbolVisitors($symbolsVisitor),
+            ...self::createSourceSymbolVisitors($symbolsVisitor, $this->withIgnored),
             new ParentConnectingVisitor(),
             new ExcludeIgnoredMutatorsVisitor(
                 $this->diagnosticLogger,
                 $sourceFile->getPathname(),
                 $this->knownMutatorNames,
+                $this->withIgnored,
             ),
             new ReflectionVisitor(),
             new ExcludeNonMutableCodeVisitor(),
@@ -149,12 +151,12 @@ readonly class NodeTraverserFactory
     /**
      * @return list<NodeVisitor>
      */
-    private static function createSourceSymbolVisitors(?CollectSourceSymbolsVisitor $symbolsVisitor): array
+    private static function createSourceSymbolVisitors(?CollectSourceSymbolsVisitor $symbolsVisitor, bool $withIgnored = false): array
     {
         $visitors = [
             new NextConnectingVisitor(),
             new LabelNodesAsEligibleVisitor(),
-            new ExcludeIgnoredNodesVisitor(),
+            ...($withIgnored ? [] : [new ExcludeIgnoredNodesVisitor()]),
             new SkipIgnoredNodesVisitor([
                 new InterfaceIgnorer(),
                 new AbstractMethodIgnorer(),

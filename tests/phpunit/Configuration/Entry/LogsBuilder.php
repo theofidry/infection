@@ -52,6 +52,7 @@ final class LogsBuilder
         private ?StrykerConfig $strykerConfig,
         private ?string $summaryJsonLogFilePath,
         private ?string $debugEventsLogFilePath,
+        private ?string $mutatorPerformanceFilePath,
     ) {
     }
 
@@ -69,6 +70,7 @@ final class LogsBuilder
             $logs->getStrykerConfig(),
             $logs->getSummaryJsonLogFilePath(),
             $logs->debugEventsLogFilePath,
+            $logs->getMutatorPerformanceFilePath(),
         );
     }
 
@@ -86,6 +88,7 @@ final class LogsBuilder
             strykerConfig: null,
             summaryJsonLogFilePath: null,
             debugEventsLogFilePath: null,
+            mutatorPerformanceFilePath: null,
         );
     }
 
@@ -103,6 +106,7 @@ final class LogsBuilder
             strykerConfig: StrykerConfig::forFullReport('master'),
             summaryJsonLogFilePath: '/var/log/infection/summary.json',
             debugEventsLogFilePath: '/var/log/infection/debug-events.jsonl',
+            mutatorPerformanceFilePath: null,
         );
     }
 
@@ -194,9 +198,17 @@ final class LogsBuilder
         return $clone;
     }
 
+    public function withMutatorPerformanceFilePath(?string $mutatorPerformanceFilePath): self
+    {
+        $clone = clone $this;
+        $clone->mutatorPerformanceFilePath = $mutatorPerformanceFilePath;
+
+        return $clone;
+    }
+
     public function build(): Logs
     {
-        return new Logs(
+        $logs = new Logs(
             $this->textLogFilePath,
             $this->htmlLogFilePath,
             $this->summaryLogFilePath,
@@ -209,5 +221,9 @@ final class LogsBuilder
             $this->summaryJsonLogFilePath,
             $this->debugEventsLogFilePath,
         );
+
+        $logs->setMutatorPerformanceFilePath($this->mutatorPerformanceFilePath);
+
+        return $logs;
     }
 }

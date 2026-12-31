@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+status=0
+
+for verifier in */verify; do
+    echo "Verifying ${verifier%/verify}"
+
+    if ! "./$verifier"; then
+        echo "Verification failed for ${verifier%/verify}" >&2
+
+        status=1
+    fi
+done
+
+exit "$status"

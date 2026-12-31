@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Mutator Performance Review</title>
+        <link rel="stylesheet" href="/app.css">
+    </head>
+    <body>
+        <header>
+            <h1>Mutator Performance Review</h1>
+            <div id="current-report" hidden><span id="report-name"></span> <a href="/">Change report</a></div>
+            <div class="spacer"></div>
+            <div class="evaluation-controls" id="evaluation-controls" hidden>
+                <label>Project <select id="evaluation-project"></select></label>
+                <label>Test Framework <select id="evaluation-test-framework"></select></label>
+                <label>Mutator <select id="evaluation-mutator"></select></label>
+            </div>
+        </header>
+
+        <section id="report-picker" hidden>
+            <h2>Select a report</h2>
+            <ul id="report-list"></ul>
+        </section>
+
+        <div id="warnings" class="warnings" role="alert"></div>
+
+        <nav class="tabs" id="tabs" aria-label="Report views" hidden>
+            <button class="tab-btn" type="button" data-tab="review" aria-controls="tab-review">Review</button>
+            <button class="tab-btn" type="button" data-tab="metrics" aria-controls="tab-metrics">Metrics</button>
+            <button class="tab-btn" type="button" data-tab="compare" aria-controls="tab-compare">Compare</button>
+        </nav>
+
+        <div id="empty-state" class="empty-state" role="status">
+            <p id="empty-state-message">Loading the report…</p>
+        </div>
+
+        <main id="views" hidden>
+            <section id="tab-review" aria-label="Review" class="tab-panel review-panel active">
+                <div id="sidebar" class="sidebar">
+                    <div class="review-progress" id="review-progress">
+                        <div class="review-progress-label" id="review-progress-label"></div>
+                        <div
+                            class="review-progress-bar"
+                            id="review-progress-bar"
+                            role="progressbar"
+                            aria-labelledby="review-progress-label"
+                        >
+                            <div class="review-progress-fill" id="review-progress-fill"></div>
+                        </div>
+                    </div>
+                    <div class="controls">
+                        <input
+                            type="search"
+                            id="search"
+                            aria-label="Filter by mutator, file, or ID"
+                            placeholder="Filter by mutator, file, or ID…"
+                        >
+                        <select id="filter-status" aria-label="Review status">
+                            <option value="all">All statuses</option>
+                            <option value="unreviewed">Unreviewed</option>
+                            <option value="reviewed">Reviewed</option>
+                            <option value="unstable">Unstable</option>
+                            <option value="ignored">Ignored</option>
+                            <option value="disputed">Disputed exclusions</option>
+                        </select>
+                        <select id="filter-classification" aria-label="Classification">
+                            <option value="all">All classifications</option>
+                        </select>
+                    </div>
+                    <div id="mutation-list" class="mutation-list"></div>
+                </div>
+                <div id="detail" class="detail">
+                    <div class="placeholder">Select a mutation on the left.</div>
+                </div>
+            </section>
+
+            <section id="tab-metrics" aria-label="Metrics" class="tab-panel metrics-panel">
+                <div class="metrics-page">
+                    <div id="metrics-scope" class="metrics-scope">
+                        <label for="metrics-mutator">Scope</label>
+                        <select id="metrics-mutator">
+                            <option value="">All mutators</option>
+                        </select>
+                        <span class="metrics-scope-hint" id="metrics-scope-hint"></span>
+                    </div>
+                    <section>
+                        <h2 class="section-heading">Overview</h2>
+                        <div class="stats" id="stats"></div>
+                        <div class="card review-progress metrics-progress" id="metrics-review-progress">
+                            <div class="review-progress-label" id="metrics-review-progress-label"></div>
+                            <div
+                                class="review-progress-bar"
+                                id="metrics-review-progress-bar"
+                                role="progressbar"
+                                aria-labelledby="metrics-review-progress-label"
+                            >
+                                <div class="review-progress-fill" id="metrics-review-progress-fill"></div>
+                            </div>
+                        </div>
+                        <div class="status-breakdown" id="status-breakdown"></div>
+                        <div id="ignored-summary" class="card metrics-progress" hidden></div>
+                    </section>
+                    <section>
+                        <h2 class="section-heading">Metrics</h2>
+                        <h3 class="subsection-heading">
+                            Fixed <span class="subsection-hint">— from the report, unaffected by classification</span>
+                        </h3>
+                        <div class="metrics-grid" id="metrics-grid-report"></div>
+                        <h3 class="subsection-heading">
+                            Depends on review <span class="subsection-hint">— changes as mutations are classified</span>
+                        </h3>
+                        <div class="metrics-grid" id="metrics-grid-review"></div>
+                    </section>
+                </div>
+            </section>
+            <section id="tab-compare" aria-label="Compare" class="tab-panel compare-panel">
+                <div class="metrics-page" id="evaluation-compare" hidden></div>
+                <div class="metrics-page" id="report-compare">
+                    <div class="metrics-scope">
+                        <label for="compare-min-mutations">Minimum mutations</label>
+                        <select id="compare-min-mutations">
+                            <option value="1">1 (all)</option>
+                            <option value="5">5</option>
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                        </select>
+                        <span class="metrics-scope-hint" id="compare-scope-hint"></span>
+                    </div>
+                    <section>
+                        <h2 class="section-heading">Fixed <span class="subsection-hint">— from the report</span></h2>
+                        <div class="compare-grid" id="compare-grid-report"></div>
+                    </section>
+                    <section>
+                        <h2 class="section-heading">
+                            Depends on review <span class="subsection-hint">— changes as mutations are classified</span>
+                        </h2>
+                        <div class="compare-grid" id="compare-grid-review"></div>
+                    </section>
+                </div>
+            </section>
+        </main>
+
+        <div id="save-toast" class="toast" role="status" aria-live="polite"></div>
+
+        <script type="module" src="/app.ts"></script>
+    </body>
+</html>

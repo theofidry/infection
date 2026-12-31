@@ -3931,6 +3931,12 @@ message = '''Invalid argument type for argument #1 of `Infection\Report\Framewor
 count = 1
 
 [[issues]]
+file = "tests/phpunit/Report/MutatorPerformance/MutatorPerformanceJsonLinesDataProducerTest.php"
+code = "mixed-assignment"
+message = "Assigning `mixed` type to a variable may lead to unexpected behavior."
+count = 2
+
+[[issues]]
 file = "tests/phpunit/Reporter/FileReporterFactoryTest.php"
 code = "mixed-argument"
 message = "Invalid argument type for argument #2 of `array_map`: expected `array<('K.array_map() extends array-key), ('V.array_map() extends mixed)>`, but found `mixed`."

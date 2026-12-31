@@ -163,7 +163,7 @@ class SchemaConfigurationFactory
         /** @var string|null $debugEvents */
         $debugEvents = $logs->debugEvents ?? null;
 
-        return new Logs(
+        $logConfig = new Logs(
             self::normalizeString($logs->text ?? null),
             self::normalizeString($logs->html ?? null),
             self::normalizeString($logs->summary ?? null),
@@ -176,6 +176,19 @@ class SchemaConfigurationFactory
             self::normalizeString($logs->summaryJson ?? null),
             self::normalizeString($debugEvents),
         );
+
+        $logConfig->setMutatorPerformanceFilePath(
+            self::normalizeMixedString($logs->mutatorPerformance ?? null),
+        );
+
+        return $logConfig;
+    }
+
+    private static function normalizeMixedString(mixed $value): ?string
+    {
+        Assert::nullOrString($value);
+
+        return self::normalizeString($value);
     }
 
     private static function createStrykerConfig(?stdClass $stryker): ?StrykerConfig

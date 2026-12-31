@@ -17,6 +17,8 @@
 /.tools/
 /build/
 /devTools/Docker*.json
+/devTools/mutator-performance-review/node_modules/
+/devTools/mutator-performance-review/public/app.js
 /devTools/sbx/kits/project-local/project-local.yaml
 /dist/
 /infection-cache

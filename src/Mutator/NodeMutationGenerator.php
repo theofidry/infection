@@ -93,8 +93,7 @@ class NodeMutationGenerator
         $ignoredMutators = ExcludeIgnoredMutatorsVisitor::getIgnoredMutators($node);
 
         if ($ignoredMutators === []) {
-            // False positive: this mutation affects performance without changing behaviour.
-            // @infection-ignore ReturnRemoval
+            // @infection-ignore ReturnRemoval [EQUIVALENT] (With no ignored mutators, array_diff_key() returns the same map.)
             return $this->mutatorsByName;
         }
 
@@ -126,11 +125,13 @@ class NodeMutationGenerator
         $mutationByMutatorIndex = 0;
 
         foreach ($mutator->mutate($node) as $mutatedNode) {
+            $mutatorName = $mutator->getName();
+
             yield new Mutation(
                 $this->filePath,
                 $this->fileNodes,
                 $mutator::class,
-                $mutator->getName(),
+                $mutatorName,
                 $node->getAttributes(),
                 $node::class,
                 MutatedNode::wrap($mutatedNode),
@@ -138,6 +139,7 @@ class NodeMutationGenerator
                 AddTestsVisitor::getTests($node),
                 $this->originalFileTokens,
                 $this->originalFileContent,
+                ExcludeIgnoredMutatorsVisitor::getApplicableAnnotations($node, $mutatorName),
             );
 
             ++$mutationByMutatorIndex;

@@ -178,12 +178,13 @@ final class EngineTest extends TestCase
     }
 
     #[DataProvider('skipInitialTestsProvider')]
-    public function test_it_executes_static_analysis_before_mutation_generation(bool $skipInitialTests): void
+    public function test_it_executes_static_analysis_before_mutation_generation(bool $skipInitialTests, bool $standalone): void
     {
         $config = ConfigurationBuilder::withMinimalTestData()
             ->withSkipInitialTests($skipInitialTests)
             ->withStaticAnalysisTool(StaticAnalysisToolTypes::PHPSTAN)
-            ->withUncovered(true)
+            ->withStaticAnalysisOnly($standalone)
+            ->withUncovered(!$standalone)
             ->build()
         ;
 
@@ -191,14 +192,14 @@ final class EngineTest extends TestCase
         $callOrder = [];
 
         $this->testFramework
-            ->expects($this->once())
+            ->expects($standalone ? $this->never() : $this->once())
             ->method('checkRequirements')
             ->willReturnCallback(static function () use (&$callOrder): void {
                 $callOrder[] = 'testRequirements';
             })
         ;
         $this->testFramework
-            ->expects($skipInitialTests ? $this->never() : $this->once())
+            ->expects($skipInitialTests || $standalone ? $this->never() : $this->once())
             ->method('executeInitialRun')
             ->willReturnCallback(static function () use (&$callOrder, $initialRunResults): InitialRunResults {
                 $callOrder[] = 'initialTests';
@@ -228,6 +229,7 @@ final class EngineTest extends TestCase
         $this->mutationGenerator
             ->expects($this->once())
             ->method('generate')
+            ->with(false)
             ->willReturnCallback(static function () use (&$callOrder): array {
                 $callOrder[] = 'generate';
 
@@ -267,9 +269,13 @@ final class EngineTest extends TestCase
 
         $engine->execute();
 
-        $expectedCallOrder = ['staticAnalysisRequirements', 'testRequirements'];
+        $expectedCallOrder = ['staticAnalysisRequirements'];
 
-        if (!$skipInitialTests) {
+        if (!$standalone) {
+            $expectedCallOrder[] = 'testRequirements';
+        }
+
+        if (!$skipInitialTests && !$standalone) {
             $expectedCallOrder[] = 'initialTests';
         }
 
@@ -313,9 +319,11 @@ final class EngineTest extends TestCase
 
     public static function skipInitialTestsProvider(): iterable
     {
-        yield 'initial tests run' => [false];
+        yield 'initial tests run' => [false, false];
 
-        yield 'initial tests skipped' => [true];
+        yield 'initial tests skipped' => [true, false];
+
+        yield 'static analysis only' => [false, true];
     }
 
     public function test_it_runs_mutation_testing_when_initial_tests_are_skipped(): void
@@ -493,7 +501,7 @@ final class EngineTest extends TestCase
                 ->withSkipInitialTests(false)
                 ->withUncovered(true)
                 ->build(),
-            testFramework: $this->testFramework,
+            testFramework: $config?->staticAnalysisOnly === true ? null : $this->testFramework,
             eventDispatcher: $this->eventDispatcher,
             mutationGenerator: $this->mutationGenerator,
             mutationTestingRunner: $this->mutationTestingRunner,

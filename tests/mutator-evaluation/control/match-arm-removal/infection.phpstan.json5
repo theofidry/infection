@@ -1,0 +1,19 @@
+{
+    "$schema": "../../../../resources/schema.json",
+    "bootstrap": "src/Delivery.php",
+    "source": {
+        "directories": ["src"]
+    },
+    "staticAnalysisTool": "phpstan",
+    "phpStan": {
+        "customPath": "../../../../vendor/bin/phpstan"
+    },
+    "mutators": {
+        "MatchArmRemoval": true
+    },
+    "logs": {
+        "mutatorPerformance": "../../../../var/mutator-evaluation/control/phpstan/match-arm-removal.jsonl"
+    },
+    "timeout": 10,
+    "minMsi": 100
+}

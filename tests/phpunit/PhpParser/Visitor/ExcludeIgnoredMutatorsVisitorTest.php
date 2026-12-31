@@ -36,6 +36,7 @@ declare(strict_types=1);
 namespace Infection\Tests\PhpParser\Visitor;
 
 use Infection\Logger\MutationGeneration\PsrMutationGenerationDiagnosticLogger;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\PhpParser\Visitor\ExcludeIgnoredMutatorsVisitor;
 use Infection\PhpParser\Visitor\LabelNodesAsEligibleVisitor;
 use Infection\PhpParser\Visitor\MarkTraversedNodesAsVisitedVisitor;
@@ -990,6 +991,50 @@ final class ExcludeIgnoredMutatorsVisitorTest extends VisitorTestCase
         ;
 
         $this->assertSame($expectedIgnoredMutators, $actual);
+    }
+
+    public function test_it_retains_only_applicable_annotations_in_their_original_scope(): void
+    {
+        $nodes = $this->parse(<<<'PHP'
+            <?php
+            /** @infection-ignore TrueValue */
+            class Example {
+                // @infection-ignore FalseValue [ERROR]
+                public function first(): bool {
+                    return false;
+                }
+
+                public function second(): bool {
+                    return false;
+                }
+            }
+            PHP);
+
+        (new NodeTraverser(
+            new ParentConnectingVisitor(),
+            new ExcludeIgnoredMutatorsVisitor(
+                new PsrMutationGenerationDiagnosticLogger(new TestLogger(), false),
+                '/source.php',
+                [],
+                withIgnored: true,
+            ),
+        ))->traverse($nodes);
+
+        [$first, $second] = (new NodeFinder())->findInstanceOf($nodes, Node\Expr\ConstFetch::class);
+
+        $this->assertSame([], ExcludeIgnoredMutatorsVisitor::getIgnoredMutators($first));
+        $this->assertEquals(
+            [new IgnoreAnnotation(['FalseValue'], 4, 'ERROR', null)],
+            ExcludeIgnoredMutatorsVisitor::getApplicableAnnotations($first, 'FalseValue'),
+        );
+        $this->assertSame(
+            [],
+            ExcludeIgnoredMutatorsVisitor::getApplicableAnnotations($second, 'FalseValue'),
+        );
+        $this->assertEquals(
+            [new IgnoreAnnotation(['TrueValue'], 2, null, null)],
+            ExcludeIgnoredMutatorsVisitor::getApplicableAnnotations($second, 'TrueValue'),
+        );
     }
 
     public static function nodeExclusionProvider(): iterable

@@ -134,6 +134,7 @@ use Infection\Process\SymfonyProcessShellCommandRunner;
 use Infection\Report\ComposableReporter;
 use Infection\Report\DebugEventsDataProducer;
 use Infection\Report\Framework\Writer\FileWriter;
+use Infection\Report\MutatorPerformance\MutatorPerformanceReporterFactory;
 use Infection\Reporter\AdvisoryReporter;
 use Infection\Reporter\FederatedReporter;
 use Infection\Reporter\FileLocationReporter;
@@ -179,6 +180,7 @@ use Infection\TestFramework\Coverage\XmlReport\PhpUnitXmlCoverageTraceProvider;
 use Infection\TestFramework\Coverage\XmlReport\XmlCoverageParser;
 use Infection\TestFramework\Factory;
 use Infection\TestFramework\TestFrameworkExtraOptionsFilter;
+use Infection\TestFramework\Tracing\EmptyTracer;
 use Infection\TestFramework\Tracing\Trace\LineRangeCalculator;
 use Infection\TestFramework\Tracing\TraceProvider;
 use Infection\TestFramework\Tracing\TraceProviderAdapterTracer;
@@ -211,6 +213,8 @@ final class Container extends DIContainer
     public const string DEFAULT_LOG_VERBOSITY = LogVerbosity::NORMAL;
 
     public const bool DEFAULT_DEBUG = false;
+
+    public const bool DEFAULT_WITH_IGNORED = false;
 
     public const bool DEFAULT_WITH_UNCOVERED = false;
 
@@ -264,6 +268,8 @@ final class Container extends DIContainer
 
     public const null DEFAULT_TEST_FRAMEWORK = null;
 
+    public const bool DEFAULT_STATIC_ANALYSIS_ONLY = false;
+
     public const null DEFAULT_STATIC_ANALYSIS_TOOL = null;
 
     public const null DEFAULT_STATIC_ANALYSIS_TOOL_OPTIONS = null;
@@ -282,9 +288,9 @@ final class Container extends DIContainer
     {
         $container = new self([
             IndexXmlCoverageParser::class => IndexXmlCoverageParserBuilder::class,
-            Tracer::class => static fn (self $container): TraceProviderAdapterTracer => new TraceProviderAdapterTracer(
-                $container->getTraceProvider(),
-            ),
+            Tracer::class => static fn (self $container): Tracer => $container->getConfiguration()->staticAnalysisOnly
+                ? new EmptyTracer()
+                : new TraceProviderAdapterTracer($container->getTraceProvider()),
             TraceProvider::class => static fn (self $container): TraceProvider => new CoveredTraceProvider(
                 $container->getPhpUnitXmlCoverageTraceProvider(),
                 $container->getJUnitTestExecutionInfoAdder(),
@@ -400,7 +406,9 @@ final class Container extends DIContainer
             ),
             ChainSubscriberFactory::class => static function (self $container): ChainSubscriberFactory {
                 $subscriberFactories = [
-                    $container->get(InitialTestsExecutionLoggerSubscriber::class),
+                    ...($container->getConfiguration()->staticAnalysisOnly
+                        ? []
+                        : [$container->get(InitialTestsExecutionLoggerSubscriber::class)]),
                     $container->get(MutationGenerationLoggerSubscriber::class),
                     $container->get(MutationTestingResultsCollectorSubscriber::class),
                     $container->get(MutationAnalysisLoggerSubscriber::class),
@@ -480,6 +488,7 @@ final class Container extends DIContainer
                 $container->getMutationGenerationDiagnosticLogger(),
                 array_keys($container->getConfiguration()->mutators),
                 $container->getConfiguration()->sourceFilter->symbolSelectors,
+                $container->getConfiguration()->withIgnored,
             ),
             FileReporterFactory::class => static function (self $container): FileReporterFactory {
                 $config = $container->getConfiguration();
@@ -497,6 +506,10 @@ final class Container extends DIContainer
                     $config->processTimeout,
                 );
             },
+            MutatorPerformanceReporterFactory::class => static fn (self $container): MutatorPerformanceReporterFactory => new MutatorPerformanceReporterFactory(
+                $container->getResultsCollector(),
+                $container->getFileSystem(),
+            ),
             Reporter::class => static function (self $container): Reporter {
                 $output = $container->getOutput();
                 $config = $container->getConfiguration();
@@ -540,6 +553,9 @@ final class Container extends DIContainer
                                     $debugEventsFilePath,
                                 ),
                             ),
+                        $container->getMutatorPerformanceReporterFactory()->create(
+                            $container->getConfiguration()->logs,
+                        ),
                     ]),
                 );
 
@@ -563,7 +579,7 @@ final class Container extends DIContainer
             // Autowiring also matches StaticAnalysisTestFramework when resolving TestFramework.
             Engine::class => static fn (self $container): Engine => new Engine(
                 $container->getConfiguration(),
-                $container->getTestFramework(),
+                $container->getConfiguration()->staticAnalysisOnly ? null : $container->getTestFramework(),
                 $container->getEventDispatcher(),
                 $container->getMutationGenerator(),
                 $container->getMutationTestingRunner(),
@@ -605,7 +621,9 @@ final class Container extends DIContainer
                 $configuration = $container->getConfiguration();
 
                 return new MutationTestingRunner(
-                    $container->getCombinedTestFramework(),
+                    $configuration->staticAnalysisOnly
+                        ? $container->getStaticAnalysisTestFramework()
+                        : $container->getCombinedTestFramework(),
                     $container->getMutantFactory(),
                     $container->getProcessRunner(),
                     $container->getEventDispatcher(),
@@ -617,6 +635,8 @@ final class Container extends DIContainer
                     $configuration->processTimeout,
                     $configuration->ignoreSourceCodeMutatorsMap,
                     $configuration->mutantIds,
+                    $configuration->withIgnored,
+                    $configuration->staticAnalysisOnly,
                 );
             },
             MemoizedComposerExecutableFinder::class => static fn (): ComposerExecutableFinder => new MemoizedComposerExecutableFinder(new ConcreteComposerExecutableFinder()),
@@ -716,6 +736,7 @@ final class Container extends DIContainer
         string $logVerbosity = self::DEFAULT_LOG_VERBOSITY,
         bool $debug = self::DEFAULT_DEBUG,
         bool $withUncovered = self::DEFAULT_WITH_UNCOVERED,
+        bool $withIgnored = self::DEFAULT_WITH_IGNORED,
         MutationAnalysisLoggerName $loggerName = self::DEFAULT_FORMATTER_NAME,
         bool $noProgress = self::DEFAULT_NO_PROGRESS,
         bool $forceProgress = self::DEFAULT_FORCE_PROGRESS,
@@ -747,6 +768,7 @@ final class Container extends DIContainer
         ?string $mapSourceClassToTestStrategy = self::DEFAULT_MAP_SOURCE_CLASS_TO_TEST_STRATEGY,
         ?string $projectDirectory = self::DEFAULT_LOGGER_PROJECT_ROOT_DIRECTORY,
         ?string $staticAnalysisTool = self::DEFAULT_STATIC_ANALYSIS_TOOL,
+        bool $staticAnalysisOnly = self::DEFAULT_STATIC_ANALYSIS_ONLY,
         array $mutantIds = self::DEFAULT_MUTANT_IDS,
     ): self {
         $clone = clone $this;
@@ -829,6 +851,8 @@ final class Container extends DIContainer
                 projectDirectory: $projectDirectory,
                 staticAnalysisTool: $staticAnalysisTool,
                 mutantIds: $mutantIds,
+                withIgnored: $withIgnored,
+                staticAnalysisOnly: $staticAnalysisOnly,
             ),
         );
 
@@ -918,6 +942,11 @@ final class Container extends DIContainer
     public function getFileReporterFactory(): FileReporterFactory
     {
         return $this->get(FileReporterFactory::class);
+    }
+
+    public function getMutatorPerformanceReporterFactory(): MutatorPerformanceReporterFactory
+    {
+        return $this->get(MutatorPerformanceReporterFactory::class);
     }
 
     public function getStrykerLoggerFactory(): StrykerReporterFactory

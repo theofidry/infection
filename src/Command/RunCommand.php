@@ -110,9 +110,13 @@ final class RunCommand extends BaseCommand
 
     public const string OPTION_MUTANT_ID = 'id';
 
+    private const string OPTION_STATIC_ANALYSIS_ONLY = 'static-analysis-only';
+
     private const string OPTION_STATIC_ANALYSIS_TOOL = 'static-analysis-tool';
 
     private const string OPTION_STATIC_ANALYSIS_TOOL_OPTIONS = 'static-analysis-tool-options';
+
+    private const string OPTION_WITH_IGNORED = 'with-ignored';
 
     private const string OPTION_WITH_UNCOVERED = 'with-uncovered';
 
@@ -180,6 +184,12 @@ final class RunCommand extends BaseCommand
                 ),
                 Container::DEFAULT_STATIC_ANALYSIS_TOOL,
             )
+            ->addOption(
+                self::OPTION_STATIC_ANALYSIS_ONLY,
+                null,
+                InputOption::VALUE_NONE,
+                'Run only the configured static analyser on the original code and all eligible mutants without collecting test coverage',
+            )
         ;
 
         TestFrameworkExtraArgsOption::addOption($this);
@@ -202,6 +212,12 @@ final class RunCommand extends BaseCommand
                 InputOption::VALUE_REQUIRED,
                 'Maximum number of dots per row in the dot progress formatter (default 50). Use "max" to fill the available width.',
                 Container::DEFAULT_DOTS_PER_ROW,
+            )
+            ->addOption(
+                self::OPTION_WITH_IGNORED,
+                null,
+                InputOption::VALUE_NONE,
+                'Report mutations suppressed by ignore annotations without evaluating them.',
             )
             ->addOption(
                 self::OPTION_WITH_UNCOVERED,
@@ -479,6 +495,7 @@ final class RunCommand extends BaseCommand
             debug: DebugOption::get($io),
             // To keep in sync with Container::DEFAULT_WITH_UNCOVERED
             withUncovered: (bool) $input->getOption(self::OPTION_WITH_UNCOVERED),
+            withIgnored: $input->getOption(self::OPTION_WITH_IGNORED) === true,
             loggerName: self::getMutationAnalysisLoggerName(
                 $commandHelper,
                 (bool) $input->getOption(self::OPTION_TEAMCITY),
@@ -517,6 +534,7 @@ final class RunCommand extends BaseCommand
             mapSourceClassToTestStrategy: MapSourceClassToTestOption::get($io),
             projectDirectory: $this->getProjectDirectory($io),
             staticAnalysisTool: $commandHelper->getStringOption(self::OPTION_STATIC_ANALYSIS_TOOL, Container::DEFAULT_STATIC_ANALYSIS_TOOL),
+            staticAnalysisOnly: $input->getOption(self::OPTION_STATIC_ANALYSIS_ONLY) === true,
             mutantIds: $commandHelper->getStringListOption(self::OPTION_MUTANT_ID),
         );
     }
@@ -540,12 +558,14 @@ final class RunCommand extends BaseCommand
      */
     private function installTestFrameworkIfNeeded(Container $container, IO $io): void
     {
-        $installationDecider = $container->getAdapterInstallationDecider();
-
         $configuration = $container->getConfiguration();
-        $configTestFramework = $configuration->testFramework;
 
-        $adapterName = TestFrameworkOption::get($io) ?? $configTestFramework;
+        if ($configuration->staticAnalysisOnly) {
+            return;
+        }
+
+        $installationDecider = $container->getAdapterInstallationDecider();
+        $adapterName = TestFrameworkOption::get($io) ?? $configuration->testFramework;
 
         if (!$installationDecider->shouldBeInstalled($adapterName, $io)) {
             return;

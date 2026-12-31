@@ -40,6 +40,7 @@ use function array_map;
 use function array_sum;
 use Infection\AbstractTestFramework\Coverage\TestLocation;
 use Infection\Mutator\MutatorResolver;
+use Infection\PhpParser\IgnoreAnnotation;
 use Infection\Process\MutantProcess;
 use Later\Interfaces\Deferred;
 use RuntimeException;
@@ -61,6 +62,8 @@ class MutantExecutionResult
      * @param Deferred<string> $mutatedCode
      * @param TestLocation[] $tests
      * @param list<MutantProcess> $evaluationHistory
+     * @param list<IgnoreAnnotation> $ignoreAnnotations
+     * @param list<string> $ignorePatterns
      */
     public function __construct(
         private readonly string $processCommandLine,
@@ -80,6 +83,8 @@ class MutantExecutionResult
         private readonly array $tests,
         private readonly array $evaluationHistory,
         private readonly ?float $evaluationTimeIncludingQueueTime,
+        public readonly array $ignoreAnnotations = [],
+        public readonly array $ignorePatterns = [],
     ) {
         Assert::true(MutatorResolver::isValidMutator($mutatorClass), sprintf('Unknown mutator "%s"', $mutatorClass));
 
@@ -132,9 +137,12 @@ class MutantExecutionResult
         return self::createFromMutant($mutant, DetectionStatus::SKIPPED);
     }
 
-    public static function createFromIgnoredMutant(Mutant $mutant): self
+    /**
+     * @param list<string> $ignorePatterns
+     */
+    public static function createFromIgnoredMutant(Mutant $mutant, array $ignorePatterns = []): self
     {
-        return self::createFromMutant($mutant, DetectionStatus::IGNORED);
+        return self::createFromMutant($mutant, DetectionStatus::IGNORED, $ignorePatterns);
     }
 
     public function getProcessCommandLine(): string
@@ -262,7 +270,10 @@ class MutantExecutionResult
         return $position - $lineStartPos;
     }
 
-    private static function createFromMutant(Mutant $mutant, DetectionStatus $detectionStatus): self
+    /**
+     * @param list<string> $ignorePatterns
+     */
+    private static function createFromMutant(Mutant $mutant, DetectionStatus $detectionStatus, array $ignorePatterns = []): self
     {
         $mutation = $mutant->getMutation();
 
@@ -284,6 +295,8 @@ class MutantExecutionResult
             $mutant->getTests(),
             [],
             null,
+            $mutation->ignoreAnnotations,
+            $ignorePatterns,
         );
     }
 }

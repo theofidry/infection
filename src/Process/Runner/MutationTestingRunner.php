@@ -35,7 +35,6 @@ declare(strict_types=1);
 
 namespace Infection\Process\Runner;
 
-use function array_key_exists;
 use function in_array;
 use Infection\Differ\DiffSourceCodeMatcher;
 use Infection\Event\EventDispatcher\EventDispatcher;
@@ -74,6 +73,8 @@ class MutationTestingRunner
         private readonly float $timeout,
         private readonly array $ignoreSourceCodeMutatorsMap,
         private readonly array $mutantIds = [],
+        private readonly bool $withIgnored = false,
+        private readonly bool $staticAnalysisOnly = false,
     ) {
     }
 
@@ -92,9 +93,7 @@ class MutationTestingRunner
             // as the latter does not dispatch any finished event.
             ->tap($this->emitEvaluationStarted(...))
             ->cast($this->mutationToMutant(...))
-            ->filter($this->ignoredByRegex(...))
-            ->filter($this->uncoveredByTest(...))
-            ->filter($this->takingTooLong(...))
+            ->filter($this->shouldEvaluate(...))
             ->tap($this->materializeMutant(...))
             ->cast($this->testFramework->test(...))
         ;
@@ -128,27 +127,31 @@ class MutationTestingRunner
         return in_array($mutation->getHash(), $this->mutantIds, true);
     }
 
-    private function ignoredByRegex(Mutant $mutant): bool
+    private function shouldEvaluate(Mutant $mutant): bool
     {
-        $mutatorName = $mutant->getMutation()->getMutatorName();
+        $mutation = $mutant->getMutation();
+        $patterns = [];
 
-        if (!array_key_exists($mutatorName, $this->ignoreSourceCodeMutatorsMap)) {
-            return true;
-        }
+        foreach ($this->ignoreSourceCodeMutatorsMap[$mutation->getMutatorName()] ?? [] as $pattern) {
+            if ($this->diffSourceCodeMatcher->matches($mutant->getDiff()->get(), $pattern)) {
+                $patterns[] = $pattern;
 
-        foreach ($this->ignoreSourceCodeMutatorsMap[$mutatorName] as $sourceCodeRegex) {
-            if (!$this->diffSourceCodeMatcher->matches($mutant->getDiff()->get(), $sourceCodeRegex)) {
-                continue;
+                if (!$this->withIgnored) {
+                    break;
+                }
             }
-
-            $this->eventDispatcher->dispatch(new MutantProcessWasFinished(
-                MutantExecutionResult::createFromIgnoredMutant($mutant),
-            ));
-
-            return false;
         }
 
-        return true;
+        if ($mutation->ignoreAnnotations === [] && $patterns === []) {
+            return $this->staticAnalysisOnly
+                || ($this->uncoveredByTest($mutant) && $this->takingTooLong($mutant));
+        }
+
+        $this->eventDispatcher->dispatch(new MutantProcessWasFinished(
+            MutantExecutionResult::createFromIgnoredMutant($mutant, $this->withIgnored ? $patterns : []),
+        ));
+
+        return false;
     }
 
     private function uncoveredByTest(Mutant $mutant): bool

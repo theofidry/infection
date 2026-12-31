@@ -110,12 +110,18 @@ final readonly class Configuration
         public array $mutantIds,
         public string $configurationPathname,
         public string $debugTestFrameworkLogFile,
+        public bool $withIgnored = false,
+        public bool $staticAnalysisOnly = false,
     ) {
         Assert::nullOrGreaterThanEq($processTimeout, 0);
         Assert::allIsInstanceOf($mutators, Mutator::class);
         Assert::oneOf($logVerbosity, self::LOG_VERBOSITY);
         Assert::oneOf($testFramework, TestFrameworkTypes::getTypes());
         Assert::nullOrOneOf($staticAnalysisTool, StaticAnalysisToolTypes::getTypes());
+        Assert::false(
+            $staticAnalysisOnly && $staticAnalysisTool === null,
+            'The "--static-analysis-only" option requires "--static-analysis-tool" or "staticAnalysisTool" in the configuration.',
+        );
         Assert::nullOrGreaterThanEq($minMsi, 0.);
         Assert::greaterThanEq($threadCount, 0);
         Assert::greaterThanEq($dotsPerRow, 1);
@@ -140,7 +146,7 @@ final readonly class Configuration
 
     public function mutateOnlyCoveredCode(): bool
     {
-        return !$this->withUncovered;
+        return !$this->staticAnalysisOnly && !$this->withUncovered;
     }
 
     /**
