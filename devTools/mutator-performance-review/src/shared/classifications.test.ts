@@ -4,6 +4,7 @@ import { classificationKind } from "./classifications.ts";
 test.each([
     ["actionable — tests", "actionable"],
     ["actionable — subject", "actionable"],
+    ["non-actionable — already tested", "non-actionable"],
     ["non-actionable — equivalent", "non-actionable"],
     ["non-actionable — redundant", "non-actionable"],
     ["non-actionable — irrelevant or arid", "non-actionable"],

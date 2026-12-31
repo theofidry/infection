@@ -174,8 +174,8 @@ outcomes by mutation ID within a project and mutator. Each series stores its own
   the client and shared modules and updates open tabs when they change.
 - **Per-mutator views.** The Metrics and Compare tabs both use `filterByMutator()` to select mutations
   and `computeMetrics()` to apply the same formulas to each mutator and to the full report.
-- **The non-actionable subcategories share the actionability denominator.** The current tool charts
-  equivalent, redundant and irrelevant or arid mutations as shares of all classified mutations. The cards
+- **The non-actionable subcategories share the actionability denominator.** The tool charts
+  each subcategory as a share of all classified mutations, including those already tested. The cards
   come from `NON_ACTIONABLE_CLASSIFICATIONS`. The [classification options](#actionability-reviews) still
   need to reflect the methodology.
 - **Comparison needs per-observation means, not totals.** Test workload and recorded runtime are sums, so a chart of
@@ -212,8 +212,9 @@ outcomes by mutation ID within a project and mutator. Each series stores its own
 
 ### Actionability Reviews
 
-The current review interface supports manual classification. The standard study needs automated
-review that can complete without human intervention. The tooling may use one model or combine several.
+The [review skill](../devTools/mutator-performance-review/README.md#save-automated-reviews)
+saves completed judgements by default. Reviewers can inspect and override them in the app.
+The tooling may use one model or combine several.
 Model selection and how to combine their outputs remain open implementation decisions. Present one
 judgement per reviewed mutation for the subject and test framework, with its evidence and an option for a
 human to override it.
@@ -232,8 +233,6 @@ testing requirement. To match the [actionability rate](mutator-evaluation-method
 replace that option with support for grouping distinct mutations under a shared proposed improvement.
 For example, three mutations that reveal one missing test contribute three actionable mutations and one
 proposed improvement. Keep a separate review for each mutation.
-
-Add the `already tested` non-actionable category and include it in the classified count.
 
 ### Reporting Ignored Mutations
 

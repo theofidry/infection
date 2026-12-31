@@ -1,9 +1,12 @@
 ---
 name: review-mutator-report
-description: Review Infection mutator evaluation reports for actionable improvements to tests, static analysis or the subject. Use when asked to classify mutations in a saved evaluation or mutator-performance JSONL report, investigate individual outcomes, review exclusions or compare actionability across test frameworks.
+description: Review Infection mutator evaluation reports and save actionability judgements for Mutator Performance Review. Use when asked to classify mutations in a saved evaluation or mutator-performance JSONL report, investigate individual outcomes, review exclusions or compare actionability across test frameworks.
 ---
 
 # Review a mutator report
+
+Save completed reviews by default. Keep the report read-only when the user requests a
+preview, asks for analysis only or asks a question about an existing review.
 
 ## Establish the review population
 
@@ -83,6 +86,35 @@ Record the change, version or ID, command, outcome and relevant output. Bootstra
 unrelated failures and unrun proposals cannot substantiate actionability. Reassess using
 remaining evidence and mark unresolved cases explicitly.
 
+## Save completed judgements
+
+Save each completed batch before moving on. Use the inventory helper with `--save` from
+the repository root. Supply a JSON array on standard input, one entry per full mutation ID.
+Use a separate batch per series, even when the IDs match across test frameworks.
+
+```sh
+python3 "$inventory" "$evaluation" --series "$series" --save < "$batch"
+```
+
+Here `batch` is a temporary JSON file containing the judgements. For a standalone report,
+pass its JSONL path instead of the directory and omit `--series`. The helper writes
+`reviews.json` in the series directory or `<stem>-reviews.json` beside a standalone file.
+
+- Include `mutationId`, `classification` and `rationale`. Use exact labels from
+  `devTools/mutator-performance-review/src/shared/classifications.ts`. Use
+  `non-actionable — already tested` when existing checks suffice. Never label a shared
+  improvement as redundant.
+- In `rationale`, record the evidence and verification results. Include the proposed change
+  in `proposedImprovement`, remaining doubts in `uncertainty` and disputes in
+  `exclusionDispute`. These optional fields take text or null. Save completed
+  `cannot determine` judgements too. Never mark pending work as reviewed.
+- The helper identifies the reviewer as `Automated`, preserves existing records including
+  human overrides, and verifies the merged file. Inspect its `saved` and `preserved` IDs.
+  Report disagreements separately. If saving fails, identify unsaved IDs and the reason.
+  Leave corrupt files and raw observations untouched.
+- Report the saved and preserved counts and paths. Tell the user to reload the selected
+  report in Mutator Performance Review. For a preview, state that nothing was written.
+
 ## Deliver the review
 
 Return findings by series with full IDs, source locations, revision, observed outcomes,
@@ -91,14 +123,3 @@ reviewer as automated. Group shared improvements and list every affected ID. Rep
 many were reviewed, unresolved, excluded from review and left pending. Calculate
 actionability over conclusively classified IDs, including ignored ones. Show the numerator
 and denominator. An empty denominator has no rate. Label filtered results as a subset.
-
-By default return the review without editing the report. When asked to save reviews, use
-`ReviewRecord` in `devTools/mutator-performance-review/src/shared/types.ts` and check
-`src/shared/classifications.ts` in that tool for exact supported values. Merge by full ID
-into the series' `reviews.json` or the standalone `<stem>-reviews.json`. Preserve existing
-human decisions, disputes and unrelated entries. Recheck for concurrent edits, write
-atomically and verify the saved records. Leave corrupt files intact.
-
-If the app cannot represent a judgement, include it in the returned findings and identify
-the unsaved ID. In particular, never substitute `redundant` for `already tested`. Keep
-verification evidence with the review and never append it to the observation JSONL.

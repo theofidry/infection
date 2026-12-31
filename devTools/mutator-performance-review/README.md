@@ -33,6 +33,17 @@ return to that report or use **Change report** to reopen the picker.
 
 Refresh the picker after adding reports. The server can stay running.
 
+## Save automated reviews
+
+After generating a report, ask Codex or Claude Code to review it with
+[`review-mutator-report`](../../.codex/skills/review-mutator-report/SKILL.md).
+For example, in Codex use `$review-mutator-report Review the match-arms evaluation`.
+The skill saves completed judgements as `Automated` and preserves existing reviews.
+Ask for a read-only preview to see the findings without saving them.
+
+Finish any manual edits before starting the automated review. Reload the report
+afterwards to see the new classifications and updated progress.
+
 ## Review an evaluation
 
 A **Test Framework** is any tool Infection uses to evaluate mutants. In the current setup,
@@ -42,11 +53,13 @@ The app reads `runs.jsonl` and loads each distinct series once.
 Reload the page to pick up additional rounds.
 
 - Choose a **Project**, **Test Framework** and **Mutator** to scope Review and Metrics.
-  When the project and test framework have several mutators, choose **All** to
-  review their mutations together and see their combined metrics. The URL remembers
-  the selection. A dropdown is disabled when it has only one choice.
+  Each dropdown defaults to **All** when it has multiple choices and is disabled
+  when it has only one. Opening a bookmarked URL restores the saved selection.
+- Review and Metrics count each mutation once per series. For example, selecting
+  **All** test frameworks lists a mutation checked by PHPUnit and PHPStan twice.
+  Each entry shows its project and test framework and has its own review.
 - **Compare** shows test framework outcomes side by side in a separate table for
-  each selected mutator. Each row represents one mutation ID. Counts group repeated
+  each project and mutator. Each row represents one mutation ID. Counts group repeated
   outcomes across rounds. Select an outcome to review the mutation for that test framework.
 - Each series has its own `reviews.json` next to `observations.jsonl`. A review
   applies across rounds within that series. PHPUnit and PHPStan keep separate

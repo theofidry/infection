@@ -7,7 +7,13 @@ import { createAutosave, type SaveStatus } from "./autosave.ts";
 import { el, renderReviewProgress } from "./dom.ts";
 import { renderCompare, renderMetrics } from "./metrics-view.ts";
 import { persistReview, seriesUrl, reportName, showReports } from "./reports.ts";
-import { setupEvaluation, type EvaluationSelection, type Report, type Series } from "./evaluation.ts";
+import {
+    setupEvaluation,
+    testFrameworkName,
+    type EvaluationSelection,
+    type Report,
+    type Series,
+} from "./evaluation.ts";
 import { renderReviewForm } from "./review-form.ts";
 
 interface State {
@@ -15,7 +21,7 @@ interface State {
     projectRoot?: string;
     mutations: Map<string, IndexedMutation>;
     reviews: Map<string, ReviewRecord>;
-    selectedId: string | null;
+    selectedRow: string | null;
     /** The mutator the Metrics tab is scoped to; "" is every mutator. Does not affect the Review tab. */
     mutatorScope: string;
     /** Compare tab: mutators with fewer mutations than this are left out of every chart. */
@@ -25,7 +31,7 @@ interface State {
 const state: State = {
     mutations: new Map(),
     reviews: new Map(),
-    selectedId: null,
+    selectedRow: null,
     mutatorScope: "",
     compareMinMutations: 1,
 };
@@ -61,12 +67,12 @@ async function loadReport(series?: string): Promise<Report> {
     return { projectRoot: findProjectRoot(records), mutations, reviews, warnings: [...errors, ...warnings] };
 }
 
-function showReport(report: Report, mutationId?: string): void {
+function showReport(report: Report, selectedRow?: string): void {
     autosave.flush();
     state.projectRoot = report.projectRoot;
     state.mutations = report.mutations;
     state.reviews = report.reviews;
-    state.selectedId = mutationId ?? state.selectedId;
+    state.selectedRow = selectedRow ?? state.selectedRow;
     showWarnings(report.warnings);
     updateUrl();
 
@@ -80,10 +86,10 @@ function showReport(report: Report, mutationId?: string): void {
     el("views").hidden = false;
 
     populateMutatorScope();
-    const firstId = renderSidebar();
+    const firstRow = renderSidebar();
     const list = el("mutation-list");
     const selected = list.querySelector('[aria-current="true"]');
-    renderDetail(selected ? state.selectedId : firstId, selected ?? list.firstElementChild);
+    renderDetail(selected ? state.selectedRow : firstRow, selected ?? list.firstElementChild);
     renderActiveMetrics();
 }
 
@@ -178,10 +184,19 @@ function restoreFromUrl(): void {
 
 // ---------- rendering ----------
 
-function projectPath(file: string): string {
+function mutatorLabel(rowKey: string, name: string): string {
+    const mutator = name || "(unknown mutator)";
+    const series = state.selection?.sources.get(rowKey);
+    if (!series || !state.selection?.showSeries) return mutator;
+
+    return `${mutator} · ${series.project} · ${testFrameworkName(series.testFramework)}`;
+}
+
+function projectPath(file: string, rowKey: string): string {
     const path = file.replaceAll("\\", "/");
     if (!/^(?:[A-Za-z]:)?\//.test(path)) return path;
-    if (state.projectRoot && path.startsWith(state.projectRoot)) return path.slice(state.projectRoot.length);
+    const root = state.selection?.sources.get(rowKey)?.projectRoot ?? state.projectRoot;
+    if (root && path.startsWith(root)) return path.slice(root.length);
 
     const src = path.lastIndexOf("/src/");
     return src === -1 ? path : path.slice(src + 1);
@@ -198,14 +213,14 @@ function renderSidebar(): string | null {
     const list = el("mutation-list");
     list.replaceChildren();
 
-    for (const { id, meta, unstable, reviewed, ignored, disputed } of visible) {
+    for (const { id: rowKey, meta, unstable, reviewed, ignored, disputed } of visible) {
         const item = document.createElement("button");
         item.type = "button";
         item.className = "mutation-item";
-        item.setAttribute("aria-current", String(id === state.selectedId));
+        item.setAttribute("aria-current", String(rowKey === state.selectedRow));
         item.setAttribute("aria-controls", "detail");
         item.onclick = () => {
-            if (state.selectedId !== id) renderDetail(id, item);
+            if (state.selectedRow !== rowKey) renderDetail(rowKey, item);
         };
 
         const marker = document.createElement("span");
@@ -220,13 +235,13 @@ function renderSidebar(): string | null {
         body.className = "body";
         const mutationId = document.createElement("span");
         mutationId.className = "mutation-id mono";
-        mutationId.textContent = id;
+        mutationId.textContent = meta.id;
         const mutator = document.createElement("span");
         mutator.className = "mutator";
-        mutator.textContent = meta.mutatorName || "(unknown mutator)";
+        mutator.textContent = mutatorLabel(rowKey, meta.mutatorName);
         const loc = document.createElement("span");
         loc.className = "loc";
-        const file = meta.source?.file ? projectPath(meta.source.file) : "(unknown file)";
+        const file = meta.source?.file ? projectPath(meta.source.file, rowKey) : "(unknown file)";
         loc.textContent = `${file}:${meta.source?.startLine ?? "?"}`;
         item.title = (reviewed ? "Reviewed" : "Unreviewed") + (unstable ? ", unstable" : "");
         if (ignored) {
@@ -234,7 +249,7 @@ function renderSidebar(): string | null {
             item.title += `, ${label}`;
             mutationId.append(` · ${label}`);
         }
-        item.setAttribute("aria-label", `${id}, ${mutator.textContent}, ${loc.textContent}, ${item.title}`);
+        item.setAttribute("aria-label", `${meta.id}, ${mutator.textContent}, ${loc.textContent}, ${item.title}`);
         body.append(mutationId, mutator, loc);
         item.append(marker, body);
         list.append(item);
@@ -378,16 +393,17 @@ function showToast(text: string, kind: SaveStatus): void {
 
 const autosave = createAutosave(persistReview, showToast);
 
-function saveReview(record: ReviewRecord, debounce: boolean): void {
-    const previous = state.reviews.get(record.mutationId);
+function saveReview(rowKey: string, record: ReviewRecord, debounce: boolean): void {
+    const previous = state.reviews.get(rowKey);
     if (!record.classification && (!previous || previous.classification === IGNORED_CLASSIFICATION)) return;
 
-    const source = state.selection?.sources.find((s) => s.mutations.has(record.mutationId));
-    const targets = new Set([state.reviews]);
-    if (source) targets.add(source.reviews);
-    for (const reviews of targets) {
-        if (record.classification) reviews.set(record.mutationId, record);
-        else reviews.delete(record.mutationId);
+    const source = state.selection?.sources.get(rowKey);
+    if (record.classification) {
+        state.reviews.set(rowKey, record);
+        source?.reviews.set(record.mutationId, record);
+    } else {
+        state.reviews.delete(rowKey);
+        source?.reviews.delete(record.mutationId);
     }
 
     if (record.classification !== previous?.classification || hasDispute(record) !== hasDispute(previous)) {
@@ -396,37 +412,37 @@ function saveReview(record: ReviewRecord, debounce: boolean): void {
     autosave.save(record, debounce, source?.key);
 }
 
-function renderDetail(mutationId: string | null, selected: Element | null): void {
+function renderDetail(rowKey: string | null, selected: Element | null): void {
     autosave.flush();
     const list = el("mutation-list");
     list.querySelector('[aria-current="true"]')?.setAttribute("aria-current", "false");
     selected?.setAttribute("aria-current", "true");
-    state.selectedId = mutationId;
+    state.selectedRow = rowKey;
     const detail = el("detail");
     detail.replaceChildren();
     detail.scrollTop = 0;
 
-    if (mutationId === null) {
+    if (rowKey === null) {
         detail.innerHTML = '<div class="placeholder">Select a mutation on the left.</div>';
         return;
     }
 
-    const mutation = state.mutations.get(mutationId);
+    const mutation = state.mutations.get(rowKey);
     if (mutation === undefined) return;
 
     const header = document.createElement("div");
     header.className = "card mutation-header";
     const id = document.createElement("div");
     id.className = "mutation-id mono";
-    id.textContent = `ID: ${mutationId}`;
+    id.textContent = `ID: ${mutation.meta.id}`;
     const h2 = document.createElement("h2");
-    h2.textContent = mutation.meta.mutatorName || "(unknown mutator)";
+    h2.textContent = mutatorLabel(rowKey, mutation.meta.mutatorName);
     // An <a> without an href isn't interactive (no click, no hover affordance), so this quietly
     // falls back to plain text when source data is missing instead of needing a second code path.
     const loc = document.createElement("a");
     loc.className = "loc";
     const { source } = mutation.meta;
-    const file = source?.file ? projectPath(source.file) : "?";
+    const file = source?.file ? projectPath(source.file, rowKey) : "?";
     loc.textContent = `${file}:${source?.startLine ?? "?"}–${source?.endLine ?? "?"}`;
     if (source?.file) {
         loc.href = `phpstorm://open?file=${encodeURIComponent(source.file)}&line=${source.startLine}`;
@@ -447,7 +463,11 @@ function renderDetail(mutationId: string | null, selected: Element | null): void
     obsCard.appendChild(renderObservations(mutation.observations));
     detail.appendChild(obsCard);
 
-    detail.appendChild(renderReviewForm(mutation, state.reviews.get(mutationId), saveReview));
+    detail.appendChild(
+        renderReviewForm(mutation, state.reviews.get(rowKey), (record, debounce) =>
+            saveReview(rowKey, record, debounce),
+        ),
+    );
 }
 
 // ---------- warnings ----------
@@ -525,15 +545,15 @@ async function init(): Promise<void> {
         showEmptyState(failures.join(" "));
         return;
     }
-    setupEvaluation(available, (selection, mutationId) => {
+    setupEvaluation(available, (selection, selectedRow) => {
         state.selection = selection;
         state.mutatorScope = "";
-        if (mutationId) {
+        if (selectedRow) {
             el<HTMLInputElement>("search").value = "";
             el<HTMLSelectElement>("filter-status").value = "all";
             switchTab("review");
         }
-        showReport({ ...selection, warnings: [...failures, ...selection.warnings] }, mutationId);
+        showReport({ ...selection, warnings: [...failures, ...selection.warnings] }, selectedRow);
     });
 }
 

@@ -17,23 +17,43 @@ export interface Series extends Report {
 
 export interface EvaluationSelection extends Report {
     key: string;
-    sources: Series[];
+    sources: Map<string, Series>;
+    showSeries: boolean;
 }
 
-const ALL_MUTATORS = "*";
+const ALL = "*";
 
-function selectSeries(sources: Series[]): EvaluationSelection {
-    const first = sources[0];
-    if (sources.length === 1) return { ...first, sources };
+// Review and Metrics distinguish the same mutation evaluated by different frameworks.
+function rowKey(series: Series, mutationId: string): string {
+    return `${series.key}/${mutationId}`;
+}
 
-    // Mutation IDs include the mutator. Rebuild the view from each series' current reviews.
+function selectSeries(
+    selected: Series[],
+    project: string,
+    testFramework: string,
+    mutator: string,
+): EvaluationSelection {
+    const mutations = new Map<string, IndexedMutation>();
+    const reviews = new Map<string, ReviewRecord>();
+    const sources = new Map<string, Series>();
+    for (const series of selected) {
+        for (const [id, mutation] of series.mutations) {
+            const key = rowKey(series, id);
+            mutations.set(key, mutation);
+            sources.set(key, series);
+            const review = series.reviews.get(id);
+            if (review) reviews.set(key, review);
+        }
+    }
+
     return {
-        key: `${first.project}/${first.testFramework}/${ALL_MUTATORS}`,
+        key: [project, testFramework, mutator].join("/"),
+        showSeries: project === ALL || testFramework === ALL,
         sources,
-        projectRoot: sources.find((s) => s.projectRoot)?.projectRoot,
-        mutations: new Map(sources.flatMap((s) => [...s.mutations])),
-        reviews: new Map(sources.flatMap((s) => [...s.reviews])),
-        warnings: sources.flatMap((s) => s.warnings),
+        mutations,
+        reviews,
+        warnings: selected.flatMap((s) => s.warnings),
     };
 }
 
@@ -49,55 +69,64 @@ export function testFrameworkName(key: string): string {
 function selectValue(id: string, values: string[], preferred: string, label = (value: string) => value): string {
     const select = el<HTMLSelectElement>(id);
     select.replaceChildren();
-    for (const value of new Set(values)) {
+    const choices = [...new Set(values)];
+    if (choices.length > 1) choices.unshift(ALL);
+    for (const value of choices) {
         const option = document.createElement("option");
         option.value = value;
-        option.textContent = label(value);
+        option.textContent = value === ALL ? "All" : label(value);
         select.append(option);
     }
     select.disabled = select.options.length === 1;
-    select.value = values.includes(preferred) ? preferred : values[0];
+    select.value = choices.includes(preferred) ? preferred : choices[0];
     return select.value;
 }
 
 export function setupEvaluation(
     series: Series[],
-    activate: (report: EvaluationSelection, mutationId?: string) => void,
+    activate: (report: EvaluationSelection, selectedRow?: string) => void,
 ): void {
     el("evaluation-controls").hidden = false;
     el("report-compare").hidden = true;
     el("evaluation-compare").hidden = false;
     el("metrics-scope").hidden = true;
 
-    function choose(preferred: string[], mutationId?: string) {
+    const roots = new Map(series.filter((s) => s.projectRoot).map((s) => [s.project, s.projectRoot]));
+    const reports = series.map((s) => ({ ...s, projectRoot: s.projectRoot ?? roots.get(s.project) }));
+
+    function choose(preferred: string[], selectedRow?: string) {
         const project = selectValue(
             "evaluation-project",
             series.map((s) => s.project),
             preferred[0],
         );
-        const candidates = series.filter((s) => s.project === project);
+        const candidates = reports.filter((s) => project === ALL || s.project === project);
         const testFramework = selectValue(
             "evaluation-test-framework",
             candidates.map((s) => s.testFramework),
             preferred[1],
             testFrameworkName,
         );
-        const reports = candidates.filter((s) => s.testFramework === testFramework);
-        const mutators = reports.map((s) => s.mutator);
+        const matching = candidates.filter((s) => testFramework === ALL || s.testFramework === testFramework);
         const mutator = selectValue(
             "evaluation-mutator",
-            mutators.length > 1 ? [ALL_MUTATORS, ...mutators] : mutators,
-            mutators.includes(preferred[2]) || preferred[2] === ALL_MUTATORS ? preferred[2] : mutators[0],
-            (value) => (value === ALL_MUTATORS ? "All" : value),
+            matching.map((s) => s.mutator),
+            preferred[2],
         );
-        const selected = reports.filter((s) => mutator === ALL_MUTATORS || s.mutator === mutator);
-        activate(selectSeries(selected), mutationId);
+        const selected = matching.filter((s) => mutator === ALL || s.mutator === mutator);
+        activate(selectSeries(selected, project, testFramework, mutator), selectedRow);
 
+        // Compare each selected project and mutator once, across all its frameworks.
+        const group = (s: Series) => `${s.project}/${s.mutator}`;
+        const groups = new Set(selected.map(group));
+        const comparisons = Map.groupBy(
+            candidates.filter((s) => groups.has(group(s))),
+            group,
+        );
         el("evaluation-compare").replaceChildren(
-            ...selected.map((report) =>
-                renderComparison(
-                    candidates.filter((s) => s.mutator === report.mutator),
-                    (target, id) => choose([target.project, target.testFramework, target.mutator], id),
+            ...Array.from(comparisons.values(), (reports) =>
+                renderComparison(reports, project === ALL, (target, id) =>
+                    choose(target.key.split("/"), rowKey(target, id)),
                 ),
             ),
         );
@@ -109,7 +138,7 @@ export function setupEvaluation(
         );
     });
     const wanted = new URL(location.href).searchParams.get("series");
-    choose((wanted ?? series[0].key).split("/"));
+    choose(wanted?.split("/") ?? []);
 }
 
 // Each test framework keeps its own observations. Counts show repeated outcomes for the same mutation.
@@ -121,7 +150,11 @@ function statuses(mutation: IndexedMutation): string {
     return [...counts].map(([status, count]) => (count === 1 ? status : `${status} × ${count}`)).join(", ");
 }
 
-function renderComparison(reports: Series[], review: (target: Series, id: string) => void): HTMLElement {
+function renderComparison(
+    reports: Series[],
+    showProject: boolean,
+    review: (target: Series, id: string) => void,
+): HTMLElement {
     const mutations = new Map<string, IndexedMutation>();
     for (const report of reports) {
         for (const [id, mutation] of report.mutations) mutations.set(id, mutation);
@@ -129,7 +162,8 @@ function renderComparison(reports: Series[], review: (target: Series, id: string
     const card = document.createElement("section");
     card.className = "card compare-card";
     const title = document.createElement("h3");
-    title.textContent = `${reports[0].mutator} · Test Framework outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
+    const prefix = showProject ? `${reports[0].project} · ` : "";
+    title.textContent = `${prefix}${reports[0].mutator} · Test Framework outcomes · ${mutations.size} mutation${mutations.size === 1 ? "" : "s"}`;
     const description = document.createElement("p");
     description.className = "desc";
     description.textContent =

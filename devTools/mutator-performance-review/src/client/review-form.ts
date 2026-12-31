@@ -103,7 +103,7 @@ export function renderReviewForm(
     fields.push(
         ["rationale", "Rationale", "textarea"],
         ["proposedImprovement", "Proposed improvement", "textarea"],
-        ["uncertainty", "Uncertainty", "input"],
+        ["uncertainty", "Uncertainty", "textarea"],
     );
 
     for (const [key, label, tag] of fields) {

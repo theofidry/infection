@@ -14,6 +14,12 @@ export const CLASSIFICATIONS: readonly ClassificationOption[] = [
     { value: "actionable — tests", kind: "actionable", description: "Add or strengthen a test." },
     { value: "actionable — subject", kind: "actionable", description: "Correct a defect in the subject." },
     {
+        value: "non-actionable — already tested",
+        kind: "non-actionable",
+        description:
+            "The existing checks adequately exercise the requirement and the mutation reveals no further improvement.",
+    },
+    {
         value: "non-actionable — equivalent",
         kind: "non-actionable",
         description: "The mutant and subject have the same observable behaviour.",

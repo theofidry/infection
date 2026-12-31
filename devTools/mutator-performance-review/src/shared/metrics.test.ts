@@ -45,7 +45,7 @@ test.each([
         scenario: "only classified reviews contribute to actionability",
         reviews: [
             review("mutation-1", "actionable — tests"),
-            review("mutation-2", "non-actionable — equivalent"),
+            review("mutation-2", "non-actionable — already tested"),
             review("mutation-3", "cannot determine"),
         ],
         reviewed: 3,
@@ -95,7 +95,7 @@ test("computeMetrics: the non-actionable subcategories share Actionability's den
     const mutations = await loadFixtureMutations();
     const reviews = toReviewsMap([
         review("mutation-1", "actionable — tests"),
-        review("mutation-2", "non-actionable — equivalent"),
+        review("mutation-2", "non-actionable — already tested"),
         review("mutation-3", "non-actionable — redundant"),
     ]);
 
@@ -103,7 +103,7 @@ test("computeMetrics: the non-actionable subcategories share Actionability's den
 
     const rates = metrics.nonActionableRates;
     assert.equal(metrics.actionabilityRate, 1 / 3);
-    assert.equal(rates["non-actionable — equivalent"], 1 / 3);
+    assert.equal(rates["non-actionable — already tested"], 1 / 3);
     assert.equal(rates["non-actionable — redundant"], 1 / 3);
     // Zero rather than absent: this subcategory has a denominator, nothing was classified into it.
     assert.equal(rates["non-actionable — irrelevant or arid"], 0);
@@ -119,7 +119,7 @@ test("computeMetrics: rates are null rather than divide-by-zero when there is no
 
     assert.equal(metrics.syntacticValidityRate, null);
     assert.equal(metrics.actionabilityRate, null);
-    assert.deepEqual(Object.values(metrics.nonActionableRates), [null, null, null, null]);
+    assert.deepEqual(Object.values(metrics.nonActionableRates), [null, null, null, null, null]);
     assert.equal(metrics.unresolvedProportion, null);
     assert.equal(metrics.instabilityRate, null);
     assert.equal(metrics.reviewedCount, 0);

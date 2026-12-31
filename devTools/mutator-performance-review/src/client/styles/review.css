@@ -258,6 +258,11 @@ pre.diff .hunk {
 .field textarea {
     min-height: 3.75rem;
 }
+#review-rationale,
+#review-proposedImprovement,
+#review-uncertainty {
+    field-sizing: content;
+}
 
 .obs .exclusions {
     overflow-wrap: anywhere;

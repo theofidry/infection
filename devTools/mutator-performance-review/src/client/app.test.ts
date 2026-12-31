@@ -223,9 +223,11 @@ test("Review shows project-relative paths and keeps the original PhpStorm target
     record.mutation = { ...record.mutation, id: "another" };
     record.decisiveProcess.commandLine = `'php' '${root}/vendor/bin/phpunit'`;
 
-    await load({ report: [ignored, record].map((row) => JSON.stringify(row)).join("\n") });
+    const external = JSON.parse(sample.split("\n")[2]);
+    external.mutation.source.file = "/other/lib/External.php";
+    await load({ report: [ignored, record, external].map((row) => JSON.stringify(row)).join("\n") });
 
-    expect(texts(".mutation-item .loc")).toEqual([`${file}:12`, `${file}:12`]);
+    expect(texts(".mutation-item .loc")).toEqual([`${file}:12`, `${file}:12`, "/other/lib/External.php:4"]);
     expect(texts(".mutation-header .loc")).toEqual([`${file}:12–12`]);
     expect(document.querySelector(".mutation-header a")?.getAttribute("href")).toBe(
         `phpstorm://open?file=${encodeURIComponent(record.mutation.source.file)}&line=12`,
@@ -274,16 +276,19 @@ test("preserves drafts until classified, flushes edits on selection and removes 
 
     change("review-reviewer", "Jane");
     change("review-proposedImprovement", "Add a test");
-    change("review-uncertainty", "Low");
+    const uncertainty = "Low confidence.\nCheck the boundary case.";
+    expect(el("review-uncertainty").tagName).toBe("TEXTAREA");
+    change("review-uncertainty", uncertainty);
     const rows = document.querySelectorAll<HTMLButtonElement>(".mutation-item");
     rows[1].click();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(posts[1]).toEqual({ ...posts[0], reviewer: "Jane", proposedImprovement: "Add a test", uncertainty: "Low" });
+    expect(posts[1]).toEqual({ ...posts[0], reviewer: "Jane", proposedImprovement: "Add a test", uncertainty });
 
     rows[0].click();
 
     expect(el<HTMLInputElement>("review-reviewer").value).toBe("Jane");
+    expect(el<HTMLTextAreaElement>("review-uncertainty").value).toBe(uncertainty);
     expect(radio().checked).toBe(true);
 
     change("review-rationale", "discard");
@@ -660,7 +665,7 @@ test("evaluation restores the selected series and limits choices to available co
         query: `?tab=metrics&series=${stan}`,
         evaluation: { [unit]: escaped, [stan]: [escaped, killed].join("\n"), "infection/phpunit/TrueValue": other },
     });
-    expect(texts("#evaluation-test-framework option")).toEqual(["PHPUnit", "PHPStan"]);
+    expect(texts("#evaluation-test-framework option")).toEqual(["All", "PHPUnit", "PHPStan"]);
     expect(el<HTMLSelectElement>("evaluation-test-framework").value).toBe("phpstan");
     expect(texts("#stats .chip")).toEqual(["Runs: 2", "Mutations: 1"]);
     expect(el("metrics-scope").hidden).toBe(true);
@@ -690,22 +695,37 @@ test("evaluation disables only the dropdowns with a single choice as the test fr
 
 const trueValue = "brick-money/phpunit/TrueValue";
 
-test("switching projects keeps a single mutator selected until All is requested", async () => {
+test("evaluation defaults to All in every dropdown with multiple choices", async () => {
+    await load({
+        evaluation: { [unit]: escaped, [stan]: killed, [trueValue]: other, "infection/phpunit/Plus": escaped },
+    });
+
+    const controls = document.querySelectorAll<HTMLSelectElement>("#evaluation-controls select");
+    expect(Array.from(controls, (select) => select.value)).toEqual(["*", "*", "*"]);
+    expect(new URL(location.href).searchParams.get("series")).toBe("*/*/*");
+    expect(visibleMutationLabels()).toHaveLength(4);
+});
+
+test("switching projects defaults to All when the previous mutator is unavailable", async () => {
     const plus = escaped.replace("src/Example.php", "/work/lib/Example.php").replace("vendor/bin", "/work/vendor/bin");
     await load({
+        query: "?series=infection/phpunit/Minus",
         evaluation: { "infection/phpunit/Minus": killed, [unit]: plus, [trueValue]: `invalid\n${other}` },
     });
 
     change("evaluation-project", "brick-money");
-    expect(visibleMutationLabels()).toEqual(["mutation-1"]);
-    change("evaluation-mutator", "*");
+    expect(el<HTMLSelectElement>("evaluation-mutator").value).toBe("*");
     expect(texts(".mutation-item .loc")).toEqual(["lib/Example.php:12", "src/Other.php:4"]);
     expect(el("warnings").textContent).toContain("Line 1");
 });
 
 test("All combines the current framework's mutations and saves reviews to their original series", async () => {
     const destinations: string[] = [];
-    await load({ evaluation: { [unit]: escaped, [trueValue]: other, [stan]: killed }, destinations });
+    await load({
+        query: `?series=${unit}`,
+        evaluation: { [unit]: escaped, [trueValue]: other, [stan]: killed },
+        destinations,
+    });
     expect(texts("#evaluation-mutator option")).toEqual(["All", "Plus", "TrueValue"]);
     expect(visibleMutationLabels()).toEqual(["mutation-1"]);
 
@@ -749,6 +769,72 @@ test("All restores combined metrics and compares each mutator separately", async
     document.querySelectorAll<HTMLButtonElement>(".evaluation-outcomes button")[2].click();
     expect(visibleMutationLabels()).toEqual(["mutation-2"]);
     expect(new URL(location.href).searchParams.get("series")).toBe(trueValue);
+    expect(texts("#evaluation-compare h3")).toEqual(["TrueValue · Test Framework outcomes · 1 mutation"]);
+});
+
+test("All projects and test frameworks keep shared IDs, reviews and paths separate", async () => {
+    const infection = "infection/phpunit/Plus";
+    const destinations: string[] = [];
+    const posts = await load({
+        evaluation: {
+            [unit]: escaped.replace("src/", "/money/lib/").replace("vendor/bin", "/money/vendor/bin"),
+            [stan]: killed.replace("src/", "/money/lib/"),
+            [infection]: escaped.replace("src/", "/infection/app/").replace("vendor/bin", "/infection/vendor/bin"),
+        },
+        destinations,
+    });
+
+    expect(texts("#evaluation-project option")).toEqual(["All", "brick-money", "infection"]);
+    change("evaluation-test-framework", "phpunit");
+    expect(texts(".mutation-item .mutator")).toEqual(["Plus · brick-money · PHPUnit", "Plus · infection · PHPUnit"]);
+    expect(texts(".mutation-item .loc")).toEqual(["lib/Example.php:12", "app/Example.php:12"]);
+    change("evaluation-test-framework", "*");
+    expect(texts("#evaluation-mutator option")).toEqual(["Plus"]);
+    expect(visibleMutationLabels()).toEqual(["mutation-1", "mutation-1", "mutation-1"]);
+    expect(texts(".mutation-item .mutator")).toEqual([
+        "Plus · brick-money · PHPUnit",
+        "Plus · brick-money · PHPStan",
+        "Plus · infection · PHPUnit",
+    ]);
+    expect(new URL(location.href).searchParams.get("series")).toBe("*/*/Plus");
+    document.querySelectorAll<HTMLButtonElement>(".mutation-item")[1].click();
+    expect(texts(".mutation-header h2")).toEqual(["Plus · brick-money · PHPStan"]);
+    expect(texts(".mutation-header .loc")).toEqual(["lib/Example.php:12–12"]);
+    expect(texts(".mutation-header .mutation-id")).toEqual(["ID: mutation-1"]);
+    document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
+    change("review-rationale", "PHPStan only");
+    document.querySelectorAll<HTMLButtonElement>(".mutation-item")[2].click();
+    expect(el<HTMLTextAreaElement>("review-rationale").value).toBe("");
+    expect(el("review-progress-label").textContent).toBe("1 / 3 reviewed");
+    await vi.waitFor(() => expect(destinations).toEqual([stan, stan]));
+    expect(posts[1]).toMatchObject({ mutationId: "mutation-1", rationale: "PHPStan only" });
+
+    change("evaluation-project", "brick-money");
+    expect(texts(".mutation-item .mutator")).toEqual(["Plus · brick-money · PHPUnit", "Plus · brick-money · PHPStan"]);
+    change("evaluation-test-framework", "phpstan");
+    expect(el<HTMLTextAreaElement>("review-rationale").value).toBe("PHPStan only");
+    change("evaluation-project", "infection");
+    expect(el<HTMLSelectElement>("evaluation-test-framework").disabled).toBe(true);
+    expect(el("review-progress-label").textContent).toBe("0 / 1 reviewed");
+});
+
+test("restores All across every dropdown and compares frameworks once per project and mutator", async () => {
+    await load({
+        query: "?tab=metrics&series=*/*/*",
+        evaluation: { [unit]: escaped, [stan]: killed, [trueValue]: other, "infection/phpunit/Plus": escaped },
+    });
+    expect(texts("#stats .chip")).toContain("Mutations: 4");
+    expect(texts("#evaluation-mutator option")).toEqual(["All", "Plus", "TrueValue"]);
+    document.querySelector<HTMLButtonElement>('[data-tab="compare"]')?.click();
+    expect(texts("#evaluation-compare h3")).toEqual([
+        "brick-money · Plus · Test Framework outcomes · 1 mutation",
+        "brick-money · TrueValue · Test Framework outcomes · 1 mutation",
+        "infection · Plus · Test Framework outcomes · 1 mutation",
+    ]);
+    expect(texts(".evaluation-outcomes td")).toEqual(["escaped", "killed by tests", "syntax error", "escaped"]);
+    document.querySelectorAll<HTMLButtonElement>(".evaluation-outcomes button")[3].click();
+    expect(new URL(location.href).searchParams.get("series")).toBe("infection/phpunit/Plus");
+    expect(visibleMutationLabels()).toEqual(["mutation-1"]);
 });
 
 test("switching series flushes a pending edit to its original test framework for a shared ID", async () => {
