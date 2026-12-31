@@ -93,8 +93,7 @@ class NodeMutationGenerator
         $ignoredMutators = ExcludeIgnoredMutatorsVisitor::getIgnoredMutators($node);
 
         if ($ignoredMutators === []) {
-            // False positive: this mutation affects performance without changing behaviour.
-            // @infection-ignore ReturnRemoval
+            // @infection-ignore ReturnRemoval [EQUIVALENT] (With no ignored mutators, array_diff_key() returns the same map.)
             return $this->mutatorsByName;
         }
 

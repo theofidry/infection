@@ -180,7 +180,7 @@ class ParallelProcessRunner implements ProcessRunner
     private function tryToFreeNotRunningProcess(): iterable
     {
         // remove any finished process from the stack
-        // @infection-ignore-all
+        // @infection-ignore-all [TIMEOUT] (Skipping process cleanup can leave the runner waiting indefinitely.)
         foreach ($this->runningProcessContainers as $index => $indexedMutantProcess) {
             $mutantProcessContainer = $indexedMutantProcess->mutantProcessContainer;
             $mutantProcess = $mutantProcessContainer->getCurrent();

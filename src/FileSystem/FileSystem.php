@@ -80,7 +80,7 @@ class FileSystem extends SymfonyFilesystem
     }
 
     /**
-     * @infection-ignore-all
+     * @infection-ignore-all [UNTESTABLE] (The fallback only runs with Symfony 6.4.)
      */
     // @phpstan-ignore method.missingOverride (Symfony 6.4 does not declare readFile.)
     public function readFile(string $filename): string

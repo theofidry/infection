@@ -213,8 +213,7 @@ final class LogicalOr implements Mutator
                 return false;
             }
 
-            // Equivalent mutation: the default arm is unreachable.
-            // @infection-ignore MatchArmRemoval
+            // @infection-ignore MatchArmRemoval [EQUIVALENT] (The default arm is unreachable.)
             return (match ("{$leftSigil}::{$rightSigil}") {
                 '<::>' => static fn (): bool => $valueRight < $valueLeft, // a<5 && a>7; 7<a<5; 7<5;
                 '<::>=' => static fn (): bool => $valueRight < $valueLeft, // a<5 && a>=7; 7<=a<5; 7<5;

@@ -65,7 +65,7 @@ final class ListSymbolsCommand extends BaseCommand
         parent::__construct(self::NAME);
     }
 
-    // @infection-ignore-all
+    // @infection-ignore-all [IRRELEVANT] (Tests exercise the command through its public interface.)
     #[Override]
     protected function configure(): void
     {
