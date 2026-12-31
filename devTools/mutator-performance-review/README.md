@@ -65,6 +65,17 @@ Reload the page to pick up additional rounds.
   applies across rounds within that series. PHPUnit and PHPStan keep separate
   reviews even when the mutation ID matches.
 
+## Filter the Review tab
+
+For either report format, combine the search box and review status with
+**Classification**. Choose **Actionable** to see all proposed improvements,
+or **Actionable — tests** to focus on test and static analysis changes.
+**Non-actionable** includes automatic exclusions. **Cannot determine** shows
+completed reviews where the evidence was insufficient.
+
+The filters narrow the sidebar within the selected series. The progress bar,
+Metrics and Compare still cover the full selection.
+
 ## Using a single report
 
 A progress bar above the sidebar ("N / M reviewed") tracks how much of the
@@ -110,7 +121,7 @@ of the review status.
    for the rest — because a wall of identical bars is not a comparison; each
    says so in its heading as well as in the count of the rest.
 6. After appending a new Infection run, a plain browser reload picks it up —
-   tab, search, status filter, metrics scope, and the Compare tab's minimum all
+   tab, search, status and classification filters, metrics scope, and the Compare tab's minimum all
    survive it (they live in the URL query string, restored on load). There's no
    export step — no separate "reload" button either, both would just duplicate
    what a reload already does — `mutator-performance-reviews.json` is

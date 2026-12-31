@@ -161,11 +161,11 @@ test("restores scoped metrics and preserves unrelated query parameters when rese
 });
 
 test("invalid URL filters fall back to the full report and a missing search result has no detail", async () => {
-    await load({ query: "?tab=unknown&mutator=Missing&status=bogus&min=-1&q=absent" });
+    await load({ query: "?tab=unknown&mutator=Missing&status=bogus&classification=bogus&min=-1&q=absent" });
 
     expect(location.search).toBe("?q=absent&report=study");
     expect(el("tab-review").classList.contains("active")).toBe(true);
-    expect(el("detail").textContent).toContain("Select a mutation");
+    expect(el("detail").textContent).toContain("No mutations match");
 });
 
 test.each([
@@ -853,7 +853,7 @@ test("switching series flushes a pending edit to its original test framework for
 
 test("evaluation compares the union of IDs and opens the selected outcome even with filters", async () => {
     await load({
-        query: "?tab=compare&q=absent",
+        query: "?tab=compare&q=absent&classification=actionable",
         evaluation: {
             [unit]: [escaped, killed].join("\n"),
             [stan]: [escaped.replace("mutation-1", "mutation-2"), escaped, escaped.replace("run-1", "run-2")].join(
@@ -866,6 +866,7 @@ test("evaluation compares the union of IDs and opens the selected outcome even w
     document.querySelector<HTMLButtonElement>(".evaluation-outcomes button")?.click();
     expect(el("tab-review").classList.contains("active")).toBe(true);
     expect(el<HTMLInputElement>("search").value).toBe("");
+    expect(el<HTMLSelectElement>("filter-classification").value).toBe("all");
     document.querySelector<HTMLButtonElement>(".evaluation-outcomes td:last-child button")?.click();
     expect(el<HTMLSelectElement>("evaluation-test-framework").value).toBe("phpstan");
     expect(document.querySelector(".mutation-item[aria-current=true]")).toBe(
@@ -905,4 +906,65 @@ test("the picker links to reports and summarises the available evaluation combin
 test("an empty picker explains where to add reports", async () => {
     await load({ catalog: [] });
     expect(el("empty-state-message").textContent).toContain("devTools/mutator-performance-review/var/reports/");
+});
+
+test("classification combines with status and search and leaves metrics and progress unfiltered", async () => {
+    await load({
+        query: "?classification=actionable",
+        reviews: JSON.stringify({
+            "mutation-1": { classification: "actionable — tests" },
+            "mutation-2": { classification: "actionable — subject" },
+            "mutation-3": { classification: "cannot determine" },
+        }),
+    });
+    expect(visibleMutationLabels()).toEqual(["mutation-1", "mutation-2"]);
+    change("filter-classification", "actionable — subject");
+    expect(visibleMutationLabels()).toEqual(["mutation-2"]);
+    expect(el("detail").textContent).toContain("ID: mutation-2");
+    expect(new URL(location.href).searchParams.get("classification")).toBe("actionable — subject");
+    change("filter-status", "unstable");
+    expect(visibleMutationLabels()).toEqual([]);
+    expect(el("detail").textContent).toContain("No mutations match");
+    change("filter-status", "all");
+    change("search", "other.php");
+    expect(visibleMutationLabels()).toEqual(["mutation-2"]);
+    change("filter-classification", "cannot determine");
+    expect(visibleMutationLabels()).toEqual([]);
+    change("search", "");
+    expect(visibleMutationLabels()).toEqual(["mutation-3"]);
+    expect(el("review-progress-label").textContent).toBe("3 / 3 reviewed");
+    document.querySelector<HTMLButtonElement>('[data-tab="metrics"]')?.click();
+    expect(el("metrics-review-progress-label").textContent).toBe("3 / 3 reviewed");
+    change("filter-classification", "all");
+    expect(new URL(location.href).searchParams.has("classification")).toBe(false);
+});
+
+test("non-actionable filters include automatic exclusions and only matching saved reviews", async () => {
+    await load({
+        report: `${ignoredReport}
+${sample}`,
+        reviews: JSON.stringify({
+            "mutation-1": { classification: "non-actionable — already tested" },
+            "mutation-2": { classification: "non-actionable — equivalent" },
+        }),
+    });
+    change("filter-classification", "non-actionable");
+    expect(visibleMutationLabels()).toEqual(["a · Ignored", "mutation-1", "mutation-2"]);
+    change("filter-classification", "non-actionable — ignored");
+    expect(visibleMutationLabels()).toEqual(["a · Ignored"]);
+    change("filter-classification", "non-actionable — already tested");
+    expect(visibleMutationLabels()).toEqual(["mutation-1"]);
+});
+
+test("classification follows review edits independently for each test framework", async () => {
+    await load({ evaluation: { [unit]: escaped, [stan]: killed } });
+    document.querySelector<HTMLInputElement>('input[name="classification"]')?.click();
+    change("filter-classification", "actionable — tests");
+    expect(visibleMutationLabels()).toEqual(["mutation-1"]);
+    change("evaluation-test-framework", "phpstan");
+    expect(visibleMutationLabels()).toEqual([]);
+    change("evaluation-test-framework", "phpunit");
+    expect(visibleMutationLabels()).toEqual(["mutation-1"]);
+    document.querySelector<HTMLInputElement>('input[name="classification"]:checked')?.click();
+    expect(visibleMutationLabels()).toEqual([]);
 });

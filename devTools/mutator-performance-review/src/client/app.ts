@@ -1,4 +1,4 @@
-import { IGNORED_CLASSIFICATION } from "../shared/classifications.ts";
+import { CLASSIFICATIONS, IGNORED_CLASSIFICATION } from "../shared/classifications.ts";
 import { filterByMutator, indexMutations, parseJsonl, parseReviewsJson, summariseMutators } from "../shared/parse.ts";
 import { BAD_STATUSES, hasDispute, STATUS } from "../shared/metrics.ts";
 import { selectSidebar } from "./sidebar.ts";
@@ -129,7 +129,7 @@ function renderActiveMetrics(): void {
 const STATUS_FILTERS = new Set(["all", "unreviewed", "reviewed", "unstable", "ignored", "disputed"]);
 
 /**
- * Reflects the active tab and the sidebar's search/status filter in the URL query string (via
+ * Reflects the active tab and the sidebar filters in the URL query string (via
  * replaceState, so it doesn't spam browser history on every keystroke), so this state survives a
  * reload and can be bookmarked/shared — rather than relying on the browser's incidental "restore
  * form values on reload" behaviour, which only covers a same-tab reload.
@@ -137,6 +137,7 @@ const STATUS_FILTERS = new Set(["all", "unreviewed", "reviewed", "unstable", "ig
 function updateUrl(): void {
     const tab = TABS.find((name) => el(`tab-${name}`).classList.contains("active")) ?? "review";
     const status = el<HTMLSelectElement>("filter-status").value;
+    const classification = el<HTMLSelectElement>("filter-classification").value;
     const q = el<HTMLInputElement>("search").value;
 
     const url = new URL(globalThis.location.href);
@@ -145,6 +146,8 @@ function updateUrl(): void {
     else url.searchParams.set("tab", tab);
     if (status === "all" || status === "") url.searchParams.delete("status");
     else url.searchParams.set("status", status);
+    if (classification === "all") url.searchParams.delete("classification");
+    else url.searchParams.set("classification", classification);
     if (q === "") url.searchParams.delete("q");
     else url.searchParams.set("q", q);
     if (state.mutatorScope === "") url.searchParams.delete("mutator");
@@ -161,6 +164,12 @@ function restoreFromUrl(): void {
     const status = params.get("status");
     if (status !== null && STATUS_FILTERS.has(status)) {
         el<HTMLSelectElement>("filter-status").value = status;
+    }
+
+    const filter = el<HTMLSelectElement>("filter-classification");
+    const classification = params.get("classification");
+    if (classification && [...filter.options].some((option) => option.value === classification)) {
+        filter.value = classification;
     }
 
     const q = params.get("q");
@@ -208,6 +217,7 @@ function renderSidebar(): string | null {
         state.reviews,
         el<HTMLInputElement>("search").value,
         el<HTMLSelectElement>("filter-status").value,
+        el<HTMLSelectElement>("filter-classification").value,
     );
 
     const list = el("mutation-list");
@@ -423,7 +433,7 @@ function renderDetail(rowKey: string | null, selected: Element | null): void {
     detail.scrollTop = 0;
 
     if (rowKey === null) {
-        detail.innerHTML = '<div class="placeholder">Select a mutation on the left.</div>';
+        detail.innerHTML = '<div class="placeholder">No mutations match these filters.</div>';
         return;
     }
 
@@ -489,13 +499,31 @@ function showWarnings(list: string[]): void {
 
 // ---------- wiring ----------
 
+function populateClassificationFilter(): void {
+    const select = el<HTMLSelectElement>("filter-classification");
+    const values = new Set<string>();
+    for (const { kind, value } of CLASSIFICATIONS) {
+        if (kind !== "unresolved") values.add(kind);
+        values.add(value);
+    }
+    for (const value of values) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value[0].toUpperCase() + value.slice(1);
+        select.append(option);
+    }
+}
+
 function onFilterChange(): void {
-    renderSidebar();
+    const firstRow = renderSidebar();
+    const list = el("mutation-list");
+    if (!list.querySelector('[aria-current="true"]')) renderDetail(firstRow, list.firstElementChild);
     updateUrl();
 }
 
 el("search").addEventListener("input", onFilterChange);
 el("filter-status").addEventListener("change", onFilterChange);
+el("filter-classification").addEventListener("change", onFilterChange);
 
 el("metrics-mutator").addEventListener("change", (event) => {
     state.mutatorScope = (event.target as HTMLSelectElement).value;
@@ -551,6 +579,7 @@ async function init(): Promise<void> {
         if (selectedRow) {
             el<HTMLInputElement>("search").value = "";
             el<HTMLSelectElement>("filter-status").value = "all";
+            el<HTMLSelectElement>("filter-classification").value = "all";
             switchTab("review");
         }
         showReport({ ...selection, warnings: [...failures, ...selection.warnings] }, selectedRow);
@@ -567,5 +596,6 @@ globalThis.addEventListener("beforeunload", (event) => {
     }
 });
 
+populateClassificationFilter();
 restoreFromUrl();
 void init().catch((error) => showEmptyState(`Could not load review data. ${error.message}`));

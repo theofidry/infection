@@ -57,12 +57,15 @@
                             placeholder="Filter by mutator, file, or ID…"
                         >
                         <select id="filter-status" aria-label="Review status">
-                            <option value="all">All</option>
+                            <option value="all">All statuses</option>
                             <option value="unreviewed">Unreviewed</option>
                             <option value="reviewed">Reviewed</option>
                             <option value="unstable">Unstable</option>
                             <option value="ignored">Ignored</option>
                             <option value="disputed">Disputed exclusions</option>
+                        </select>
+                        <select id="filter-classification" aria-label="Classification">
+                            <option value="all">All classifications</option>
                         </select>
                     </div>
                     <div id="mutation-list" class="mutation-list"></div>

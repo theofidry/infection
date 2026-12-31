@@ -7,21 +7,28 @@ export function selectSidebar(
     reviews: ReadonlyMap<string, ReviewRecord>,
     search: string,
     status: string,
+    classificationFilter = "all",
 ) {
     const query = search.trim().toLowerCase();
     const rows = Array.from(mutations, ([id, mutation]) => {
         const review = reviews.get(id);
         const { meta, observations } = mutation;
         const classification = classificationFor(mutation, review);
-        const reviewed = classificationKind(classification) !== null;
+        const kind = classificationKind(classification);
+        const reviewed = kind !== null;
         const ignored = classification === IGNORED_CLASSIFICATION;
         const disputed = ignored && hasDispute(review);
         const unstable = new Set(observations.map((observation) => observation.detectionStatus)).size > 1;
 
-        return { id, meta, reviewed, unstable, ignored, disputed };
+        return { id, meta, classification, kind, reviewed, unstable, ignored, disputed };
     });
 
-    const visible = rows.filter(({ id, meta, reviewed, unstable, ignored, disputed }) => {
+    const visible = rows.filter(({ id, meta, classification, kind, reviewed, unstable, ignored, disputed }) => {
+        if (
+            classificationFilter !== "all" &&
+            (!reviewed || (classificationFilter !== kind && classificationFilter !== classification))
+        )
+            return false;
         if (status === "reviewed" && !reviewed) return false;
         if (status === "unreviewed" && reviewed) return false;
         if (status === "unstable" && !unstable) return false;
